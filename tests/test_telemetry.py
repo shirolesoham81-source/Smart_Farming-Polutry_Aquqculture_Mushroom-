@@ -72,12 +72,16 @@ def test_reject_empty_payload():
     assert response.status_code == 422
 
 
+from datetime import datetime, timezone
+
+
 def test_get_latest_telemetry():
-    # Insert a known value
+    # Insert a known value with current timestamp so it is guaranteed to be newest
+    now_ts = datetime.now(timezone.utc).isoformat()
     ingest_payload = {
         "farm_unit_id": 3,
         "species_id": "oyster_mushroom",
-        "recorded_at": "2026-10-13T12:10:00Z",
+        "recorded_at": now_ts,
         "parameter_id": "substrate_temperature",
         "numeric_value": 21.4,
         "unit": "°C",

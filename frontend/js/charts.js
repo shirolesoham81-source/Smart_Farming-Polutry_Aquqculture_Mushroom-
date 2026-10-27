@@ -2,20 +2,70 @@
  * ==============================================================================
  * FarmCharts - Chart.js Timeseries Visualizer for Agricultural Microclimates
  * ==============================================================================
- * Renders parameter-centric timeseries charts with:
- * - Proper Chart.js lifecycle management (destroy before recreation)
- * - Explicit physical units on Y-axis and hover tooltips
- * - Distinct visual styling for Hardware vs Simulated vs Imported telemetry
- * - Empty state rendering when telemetry history is awaiting data
- * - Client-side in-memory buffering for streaming telemetry observations
+ * Monochrome Instrument Design Language (v2 Rebuild)
+ * - Restrained palette: CSS tokens (--accent, #3B82F6, #F59E0B, #A855F7)
+ * - 1.5px lines, zero point markers except hover, no decorative fills
+ * - Horizontal gridlines only (1px var(--border)), tabular-num axes
+ * - spanGaps: false; hardware segments solid, simulated dashed
+ * - Accessible "View as table" toggle alternative
+ * - Instant theme re-render on 'themechange' without reload
+ * ==============================================================================
  */
 
 class FarmChartsManager {
   constructor() {
     this.instances = {};
-    // In-memory buffer: speciesId -> { parameter_id: [ { t, val, unit, source, is_sim } ] }
     this.buffer = {};
     this.maxBufferSize = 30;
+    this.lastRenderOptions = {};
+    this.tableViews = {};
+
+    // Re-theme active charts on theme toggle without page reload
+    if (typeof window !== "undefined") {
+      window.addEventListener("themechange", () => {
+        Object.keys(this.lastRenderOptions).forEach((canvasId) => {
+          const opt = this.lastRenderOptions[canvasId];
+          if (opt) {
+            if (opt.isHistorical) {
+              this.renderHistoricalTimeseries(canvasId, opt);
+            } else {
+              this.renderTimeSeries(canvasId, opt);
+            }
+          }
+        });
+      });
+    }
+  }
+
+  getThemeTokens() {
+    if (typeof document === "undefined") {
+      return {
+        accent: "#047857",
+        border: "#E6E6E9",
+        text: "#0A0A0B",
+        text2: "#52525B",
+        text3: "#71717A",
+        surface: "#FFFFFF",
+        subtle: "#F7F7F8",
+        blue: "#3B82F6",
+        amber: "#F59E0B",
+        purple: "#A855F7",
+      };
+    }
+    const cs = getComputedStyle(document.documentElement);
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    return {
+      accent: cs.getPropertyValue("--accent").trim() || (isDark ? "#34D399" : "#047857"),
+      border: cs.getPropertyValue("--border").trim() || (isDark ? "#232326" : "#E6E6E9"),
+      text: cs.getPropertyValue("--text").trim() || (isDark ? "#ECECEE" : "#0A0A0B"),
+      text2: cs.getPropertyValue("--text-2").trim() || (isDark ? "#A1A1AA" : "#52525B"),
+      text3: cs.getPropertyValue("--text-3").trim() || (isDark ? "#8B8B94" : "#71717A"),
+      surface: cs.getPropertyValue("--surface").trim() || (isDark ? "#111113" : "#FFFFFF"),
+      subtle: cs.getPropertyValue("--subtle").trim() || (isDark ? "#18181B" : "#F7F7F8"),
+      blue: "#3B82F6",
+      amber: isDark ? "#FBBF24" : "#F59E0B",
+      purple: isDark ? "#C084FC" : "#A855F7",
+    };
   }
 
   /**
@@ -28,24 +78,18 @@ class FarmChartsManager {
     const hasSim = series.some((p) => p.is_sim || (p.source || "").toLowerCase() === "simulation");
     if (hasHardware && hasSim) return "Hardware & Simulation";
     if (hasHardware) return "Hardware";
-    if (hasSim) return "Simulation";
+    if (hasSim) return "Simulated";
     const isImport = series.some((p) => (p.source || "").toLowerCase() === "dataset_import");
     if (isImport) return "Dataset Import";
     return "Recorded";
   }
 
-  /**
-   * Reset buffer for a given species
-   */
   clearSpeciesBuffer(speciesId) {
     if (speciesId && this.buffer[speciesId]) {
       delete this.buffer[speciesId];
     }
   }
 
-  /**
-   * Append a telemetry reading to the in-memory streaming buffer
-   */
   recordReading(speciesId, item) {
     if (!speciesId || !item || !item.parameter_id) return;
     if (!this.buffer[speciesId]) {
@@ -59,7 +103,6 @@ class FarmChartsManager {
     const series = this.buffer[speciesId][pid];
     const timestamp = item.recorded_at ? new Date(item.recorded_at) : new Date();
 
-    // Check if this exact timestamp already exists
     const lastEntry = series[series.length - 1];
     if (lastEntry && Math.abs(lastEntry.t.getTime() - timestamp.getTime()) < 500) {
       lastEntry.val = item.numeric_value;
@@ -79,9 +122,6 @@ class FarmChartsManager {
     }
   }
 
-  /**
-   * Safely destroy an existing Chart instance
-   */
   destroy(canvasId) {
     if (this.instances[canvasId]) {
       try {
@@ -94,16 +134,82 @@ class FarmChartsManager {
   }
 
   /**
-   * Render or update a multi-metric or single-metric timeseries chart
+   * Toggle between Canvas chart and tabular view
+   */
+  toggleTableView(canvasId, tableContainerId) {
+    const canvas = document.getElementById(canvasId);
+    const tableCont = document.getElementById(tableContainerId);
+    if (!canvas || !tableCont) return;
+
+    this.tableViews[canvasId] = !this.tableViews[canvasId];
+    const isTable = this.tableViews[canvasId];
+
+    if (isTable) {
+      canvas.style.display = "none";
+      tableCont.style.display = "block";
+      this.renderTableForChart(canvasId, tableCont);
+    } else {
+      canvas.style.display = "block";
+      tableCont.style.display = "none";
+    }
+  }
+
+  renderTableForChart(canvasId, tableCont) {
+    const opt = this.lastRenderOptions[canvasId];
+    if (!opt || !opt.readings || !opt.readings.length) {
+      tableCont.innerHTML = `<div style="padding: 16px; color: var(--text-3); font-size: 13px; text-align: center;">No data available for tabular view.</div>`;
+      return;
+    }
+
+    const rows = opt.readings
+      .slice(0, 50)
+      .map((r) => {
+        const d = new Date(r.recorded_at);
+        const timeStr = isNaN(d.getTime()) ? r.recorded_at : d.toLocaleString();
+        const prov = r.is_simulated ? "Simulated" : (r.source_type === "hardware" ? "Hardware" : "Recorded");
+        return `
+          <tr>
+            <td class="num">${timeStr}</td>
+            <td>${r.parameter_id.replace(/_/g, " ")}</td>
+            <td class="num" style="font-weight: 600;">${r.numeric_value !== null ? r.numeric_value : "—"}</td>
+            <td>${r.unit || ""}</td>
+            <td><span class="badge-prov ${r.is_simulated ? "simulated" : "hardware"}">${prov}</span></td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tableCont.innerHTML = `
+      <div class="table-wrapper" style="max-height: 260px; overflow-y: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Parameter</th>
+              <th>Reading</th>
+              <th>Unit</th>
+              <th>Provenance</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  /**
+   * Render real-time buffered timeseries
    */
   renderTimeSeries(canvasId, options = {}) {
+    this.lastRenderOptions[canvasId] = { ...options, isHistorical: false };
     const {
       speciesId,
       primaryParam,
       secondaryParam = null,
       primaryLabel = null,
       secondaryLabel = null,
-      thresholds = [],
       emptyContainerId = null,
     } = options;
 
@@ -111,22 +217,19 @@ class FarmChartsManager {
     if (!canvas) return;
 
     if (typeof Chart === "undefined") {
-      console.warn("Chart.js is not loaded. Skipping chart render.");
+      console.warn("Chart.js is not loaded.");
       return;
     }
 
+    const tokens = this.getThemeTokens();
     const speciesData = this.buffer[speciesId] || {};
     const primarySeries = speciesData[primaryParam] || [];
     const secondarySeries = secondaryParam ? speciesData[secondaryParam] || [] : [];
-
     const hasData = primarySeries.length > 0 || secondarySeries.length > 0;
 
-    // Handle empty state display
     if (emptyContainerId) {
       const emptyEl = document.getElementById(emptyContainerId);
-      if (emptyEl) {
-        emptyEl.style.display = hasData ? "none" : "flex";
-      }
+      if (emptyEl) emptyEl.style.display = hasData ? "none" : "flex";
     }
 
     if (!hasData) {
@@ -134,13 +237,11 @@ class FarmChartsManager {
       return;
     }
 
-    // Prepare unified labels (timestamps)
     const allTimestamps = [
       ...primarySeries.map((d) => d.t),
       ...secondarySeries.map((d) => d.t),
     ].sort((a, b) => a.getTime() - b.getTime());
 
-    // Deduplicate timestamps for X axis
     const uniqueTimestamps = [];
     allTimestamps.forEach((t) => {
       if (
@@ -155,59 +256,56 @@ class FarmChartsManager {
       t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
     );
 
-    // Build Primary Dataset
     const primaryUnit = primarySeries[0]?.unit || "";
     const primarySourceName = this.getSeriesProvenanceLabel(primarySeries);
-    const isPrimarySim = primarySourceName === "Simulation";
+    const isPrimarySim = primarySourceName === "Simulated";
 
     const datasets = [
       {
-        label: `${primaryLabel || primaryParam} (${primaryUnit}) [${primarySourceName}]`,
+        label: `${primaryLabel || primaryParam} (${primaryUnit})`,
         data: uniqueTimestamps.map((t) => {
           const match = primarySeries.find((p) => Math.abs(p.t.getTime() - t.getTime()) < 1000);
           return match ? match.val : null;
         }),
-        borderColor: isPrimarySim ? "#60a5fa" : "#3b82f6",
-        backgroundColor: isPrimarySim ? "rgba(96, 165, 250, 0.12)" : "rgba(59, 130, 246, 0.12)",
-        borderWidth: 2,
+        borderColor: tokens.accent,
+        backgroundColor: "transparent",
+        borderWidth: 1.5,
         borderDash: isPrimarySim ? [4, 4] : [],
-        tension: 0.35,
-        pointRadius: 3,
-        pointHoverRadius: 6,
-        pointBackgroundColor: isPrimarySim ? "#60a5fa" : "#3b82f6",
+        tension: 0.2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointBackgroundColor: tokens.accent,
+        spanGaps: false,
         yAxisID: "yPrimary",
-        fill: true,
       },
     ];
 
-    // Build Secondary Dataset if configured
     let hasSecondaryAxis = false;
     if (secondaryParam && secondarySeries.length > 0) {
       hasSecondaryAxis = true;
       const secondaryUnit = secondarySeries[0]?.unit || "";
       const secSourceName = this.getSeriesProvenanceLabel(secondarySeries);
-      const isSecSim = secSourceName === "Simulation";
+      const isSecSim = secSourceName === "Simulated";
 
       datasets.push({
-        label: `${secondaryLabel || secondaryParam} (${secondaryUnit}) [${secSourceName}]`,
+        label: `${secondaryLabel || secondaryParam} (${secondaryUnit})`,
         data: uniqueTimestamps.map((t) => {
           const match = secondarySeries.find((p) => Math.abs(p.t.getTime() - t.getTime()) < 1000);
           return match ? match.val : null;
         }),
-        borderColor: "#fbbf24",
-        backgroundColor: "rgba(251, 191, 36, 0.08)",
-        borderWidth: 2,
+        borderColor: tokens.blue,
+        backgroundColor: "transparent",
+        borderWidth: 1.5,
         borderDash: isSecSim ? [4, 4] : [],
-        tension: 0.35,
-        pointRadius: 3,
-        pointHoverRadius: 6,
-        pointBackgroundColor: "#fbbf24",
+        tension: 0.2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointBackgroundColor: tokens.blue,
+        spanGaps: false,
         yAxisID: "ySecondary",
-        fill: false,
       });
     }
 
-    // Chart Configuration
     const chartConfig = {
       type: "line",
       data: {
@@ -217,32 +315,29 @@ class FarmChartsManager {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: {
-          duration: 350,
-        },
-        interaction: {
-          mode: "index",
-          intersect: false,
-        },
+        animation: { duration: 250 },
+        interaction: { mode: "index", intersect: false },
         plugins: {
           legend: {
             position: "top",
+            align: "end",
             labels: {
-              color: "#a9bcd3",
-              font: { family: "system-ui", size: 11, weight: "600" },
-              boxWidth: 14,
-              boxHeight: 14,
+              color: tokens.text2,
+              font: { family: "Inter", size: 11, weight: "500" },
+              boxWidth: 12,
+              boxHeight: 12,
               usePointStyle: false,
             },
           },
           tooltip: {
-            backgroundColor: "#0b1f3a",
-            titleColor: "#f1f5f9",
-            bodyColor: "#a9bcd3",
-            borderColor: "#27415f",
+            backgroundColor: tokens.surface,
+            titleColor: tokens.text,
+            bodyColor: tokens.text2,
+            borderColor: tokens.border,
             borderWidth: 1,
             padding: 10,
             displayColors: true,
+            boxPadding: 4,
             callbacks: {
               label: (context) => {
                 const label = context.dataset.label || "";
@@ -254,20 +349,20 @@ class FarmChartsManager {
         },
         scales: {
           x: {
-            grid: { color: "rgba(96, 165, 250, 0.08)" },
+            grid: { display: false },
             ticks: {
-              color: "#a9bcd3",
-              font: { size: 10 },
+              color: tokens.text3,
+              font: { family: "Inter", size: 11 },
               maxTicksLimit: 8,
             },
           },
           yPrimary: {
             type: "linear",
             position: "left",
-            grid: { color: "rgba(96, 165, 250, 0.08)" },
+            grid: { color: tokens.border, drawBorder: false },
             ticks: {
-              color: "#a9bcd3",
-              font: { size: 10 },
+              color: tokens.text3,
+              font: { family: "Inter", size: 11 },
               callback: (val) => `${val} ${primaryUnit}`,
             },
           },
@@ -281,24 +376,23 @@ class FarmChartsManager {
         position: "right",
         grid: { drawOnChartArea: false },
         ticks: {
-          color: "#f59e0b",
-          font: { size: 10 },
+          color: tokens.text3,
+          font: { family: "Inter", size: 11 },
           callback: (val) => `${val} ${secondarySeries[0]?.unit || ""}`,
         },
       };
     }
 
-    // Reuse or recreate chart
     this.destroy(canvasId);
     const ctx = canvas.getContext("2d");
     this.instances[canvasId] = new Chart(ctx, chartConfig);
   }
 
   /**
-   * Render historical timeseries retrieved from persistent API storage
-   * GET /api/v1/telemetry/history
+   * Render historical timeseries retrieved from API
    */
   renderHistoricalTimeseries(canvasId, options = {}) {
+    this.lastRenderOptions[canvasId] = { ...options, isHistorical: true };
     const {
       domain = "aquaculture",
       speciesId = "rohu",
@@ -306,44 +400,44 @@ class FarmChartsManager {
       rangeKey = "24h",
       emptyContainerId = "chartEmptyState",
       emptyMessage = null,
+      filterParam = null,
     } = options;
 
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
 
     if (typeof Chart === "undefined") {
-      console.warn("Chart.js is not loaded. Skipping historical chart render.");
+      console.warn("Chart.js is not loaded.");
       return;
     }
 
     const emptyEl = emptyContainerId ? document.getElementById(emptyContainerId) : null;
+    const tokens = this.getThemeTokens();
 
     if (!readings || readings.length === 0) {
       if (emptyEl) {
         emptyEl.style.display = "flex";
         const p = emptyEl.querySelector("p");
         if (p) {
-          p.innerHTML = emptyMessage || `No historical telemetry recorded for <b>${speciesId.replace(/_/g, " ")}</b> within the selected time window (<b>${rangeKey.toUpperCase()}</b>).<br>Click "Simulate Sensor" above to generate test observations.`;
+          p.innerHTML = emptyMessage || `No historical telemetry recorded for <b>${speciesId.replace(/_/g, " ")}</b> within <b>${rangeKey.toUpperCase()}</b>. Try a wider time range.`;
         }
       }
       this.destroy(canvasId);
       return;
     }
 
-    if (emptyEl) {
-      emptyEl.style.display = "none";
-    }
+    if (emptyEl) emptyEl.style.display = "none";
 
-    // Organize records by parameter and collect unique chronological timestamps
+    // Organize records by parameter
     const paramSeriesMap = {};
     const timestampSet = new Set();
-    const tsMetaMap = {}; // ts_ms -> { is_simulated, source_type }
 
     readings.forEach((r) => {
-      const pid = r.parameter_id;
-      if (!paramSeriesMap[pid]) {
-        paramSeriesMap[pid] = [];
+      if (filterParam && filterParam !== "all" && r.parameter_id !== filterParam) {
+        return;
       }
+      const pid = r.parameter_id;
+      if (!paramSeriesMap[pid]) paramSeriesMap[pid] = [];
       const d = new Date(r.recorded_at);
       if (isNaN(d.getTime())) return;
       const tsMs = d.getTime();
@@ -357,10 +451,6 @@ class FarmChartsManager {
         source: r.source_type,
         is_sim: r.is_simulated,
       });
-
-      if (!tsMetaMap[tsMs]) {
-        tsMetaMap[tsMs] = { is_sim: r.is_simulated, source: r.source_type };
-      }
     });
 
     const sortedTsMs = Array.from(timestampSet).sort((a, b) => a - b);
@@ -370,7 +460,6 @@ class FarmChartsManager {
       return;
     }
 
-    // Format X axis labels based on selected range
     const isMultiDay = rangeKey === "7d" || rangeKey === "30d";
     const xLabels = sortedTsMs.map((ms) => {
       const d = new Date(ms);
@@ -381,64 +470,82 @@ class FarmChartsManager {
       return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: rangeKey === "1h" ? "2-digit" : undefined });
     });
 
-    // Configure Domain-Specific Series & Axis Units
     const datasets = [];
-    let primaryUnit = "°C";
-    let secondaryUnit = "%";
+    let primaryUnit = "";
+    let secondaryUnit = "";
     let hasSecondaryAxis = false;
 
     if (domain === "aquaculture") {
       primaryUnit = "°C";
       secondaryUnit = "mg/L";
 
-      // Water Temperature
       const tempSeries = paramSeriesMap["water_temperature"] || [];
       const doSeries = paramSeriesMap["dissolved_oxygen"] || [];
-      const hasTemp = tempSeries.length > 0;
+      const phSeries = paramSeriesMap["ph_level"] || [];
 
-      if (hasTemp) {
-        const tempProv = this.getSeriesProvenanceLabel(tempSeries);
-        const isSim = tempProv === "Simulation";
+      if (tempSeries.length > 0) {
+        const isSim = this.getSeriesProvenanceLabel(tempSeries) === "Simulated";
         datasets.push({
-          label: `Water Temperature (°C) [${tempProv}]`,
+          label: "Water Temperature (°C)",
           data: sortedTsMs.map((ms) => {
             const m = tempSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
             return m ? m.val : null;
           }),
-          borderColor: isSim ? "#38bdf8" : "#0284c7",
-          backgroundColor: isSim ? "rgba(56, 189, 248, 0.08)" : "rgba(2, 132, 199, 0.08)",
-          borderWidth: 2,
+          borderColor: tokens.accent,
+          backgroundColor: "transparent",
+          borderWidth: 1.5,
           borderDash: isSim ? [4, 4] : [],
-          tension: 0.3,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
+          tension: 0.2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointBackgroundColor: tokens.accent,
+          spanGaps: false,
           yAxisID: "yPrimary",
-          fill: true,
         });
       }
 
-      // Dissolved Oxygen (if available in historical data)
+      const hasTemp = tempSeries.length > 0;
+      if (!hasTemp) primaryUnit = "mg/L";
       if (doSeries.length > 0) {
-        const useSec = hasTemp;
-        if (!hasTemp) primaryUnit = "mg/L";
-        hasSecondaryAxis = useSec;
-        const doProv = this.getSeriesProvenanceLabel(doSeries);
-        const isSim = doProv === "Simulation";
+        hasSecondaryAxis = tempSeries.length > 0;
+        const isSim = this.getSeriesProvenanceLabel(doSeries) === "Simulated";
         datasets.push({
-          label: `Dissolved Oxygen (mg/L) [${doProv}]`,
+          label: "Dissolved Oxygen (mg/L)",
           data: sortedTsMs.map((ms) => {
             const m = doSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
             return m ? m.val : null;
           }),
-          borderColor: "#10b981",
-          backgroundColor: "rgba(16, 185, 129, 0.05)",
-          borderWidth: 2,
+          borderColor: tokens.blue,
+          backgroundColor: "transparent",
+          borderWidth: 1.5,
           borderDash: isSim ? [4, 4] : [],
-          tension: 0.3,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
-          yAxisID: useSec ? "ySecondary" : "yPrimary",
-          fill: false,
+          tension: 0.2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointBackgroundColor: tokens.blue,
+          spanGaps: false,
+          yAxisID: hasSecondaryAxis ? "ySecondary" : "yPrimary",
+        });
+      }
+
+      if (phSeries.length > 0 && datasets.length < 2) {
+        const isSim = this.getSeriesProvenanceLabel(phSeries) === "Simulated";
+        datasets.push({
+          label: "pH Level",
+          data: sortedTsMs.map((ms) => {
+            const m = phSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
+            return m ? m.val : null;
+          }),
+          borderColor: tokens.amber,
+          backgroundColor: "transparent",
+          borderWidth: 1.5,
+          borderDash: isSim ? [4, 4] : [],
+          tension: 0.2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointBackgroundColor: tokens.amber,
+          spanGaps: false,
+          yAxisID: "yPrimary",
         });
       }
     } else if (domain === "poultry") {
@@ -447,85 +554,50 @@ class FarmChartsManager {
 
       const tempSeries = paramSeriesMap["indoor_temperature"] || [];
       const rhSeries = paramSeriesMap["relative_humidity"] || [];
-      const hasTemp = tempSeries.length > 0;
 
-      // Air Temperature
-      if (hasTemp) {
-        const tempProv = this.getSeriesProvenanceLabel(tempSeries);
-        const isSim = tempProv === "Simulation";
+      if (tempSeries.length > 0) {
+        const isSim = this.getSeriesProvenanceLabel(tempSeries) === "Simulated";
         datasets.push({
-          label: `Shed Temperature (°C) [${tempProv}]`,
+          label: "Shed Temperature (°C)",
           data: sortedTsMs.map((ms) => {
             const m = tempSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
             return m ? m.val : null;
           }),
-          borderColor: isSim ? "#f87171" : "#ef4444",
-          backgroundColor: "rgba(239, 68, 68, 0.08)",
-          borderWidth: 2,
+          borderColor: tokens.accent,
+          backgroundColor: "transparent",
+          borderWidth: 1.5,
           borderDash: isSim ? [4, 4] : [],
-          tension: 0.3,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
+          tension: 0.2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointBackgroundColor: tokens.accent,
+          spanGaps: false,
           yAxisID: "yPrimary",
-          fill: true,
         });
       }
 
-      // Relative Humidity
+      const hasTemp = tempSeries.length > 0;
+      if (!hasTemp) primaryUnit = "%";
       if (rhSeries.length > 0) {
-        const useSec = hasTemp;
-        if (!hasTemp) primaryUnit = "%";
-        hasSecondaryAxis = useSec;
-        const rhProv = this.getSeriesProvenanceLabel(rhSeries);
-        const isSim = rhProv === "Simulation";
+        hasSecondaryAxis = tempSeries.length > 0;
+        const isSim = this.getSeriesProvenanceLabel(rhSeries) === "Simulated";
         datasets.push({
-          label: `Relative Humidity (%) [${rhProv}]`,
+          label: "Relative Humidity (%)",
           data: sortedTsMs.map((ms) => {
             const m = rhSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
             return m ? m.val : null;
           }),
-          borderColor: "#06b6d4",
-          backgroundColor: "rgba(6, 182, 212, 0.05)",
-          borderWidth: 2,
+          borderColor: tokens.blue,
+          backgroundColor: "transparent",
+          borderWidth: 1.5,
           borderDash: isSim ? [4, 4] : [],
-          tension: 0.3,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
-          yAxisID: useSec ? "ySecondary" : "yPrimary",
-          fill: false,
+          tension: 0.2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointBackgroundColor: tokens.blue,
+          spanGaps: false,
+          yAxisID: hasSecondaryAxis ? "ySecondary" : "yPrimary",
         });
-      }
-
-      // Calculated Temperature-Humidity Index (THI)
-      // Plotted separately using NRC analytical equation: THI = 0.8*T + (RH/100)*(T - 14.4) + 46.4
-      if (tempSeries.length > 0 && rhSeries.length > 0) {
-        hasSecondaryAxis = true;
-        const thiData = sortedTsMs.map((ms) => {
-          const tItem = tempSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
-          const rhItem = rhSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
-          if (tItem && rhItem && tItem.val !== null && rhItem.val !== null) {
-            const t = tItem.val;
-            const rh = rhItem.val;
-            const thi = 0.8 * t + (rh / 100.0) * (t - 14.4) + 46.4;
-            return Math.round(thi * 10) / 10;
-          }
-          return null;
-        });
-
-        if (thiData.some((v) => v !== null)) {
-          datasets.push({
-            label: "Calculated THI [NRC Formula]",
-            data: thiData,
-            borderColor: "#c084fc",
-            borderDash: [6, 4],
-            borderWidth: 2,
-            pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-            pointHoverRadius: 6,
-            pointBackgroundColor: "#c084fc",
-            yAxisID: "ySecondary",
-            fill: false,
-          });
-        }
       }
     } else if (domain === "mushroom") {
       primaryUnit = "°C";
@@ -535,110 +607,95 @@ class FarmChartsManager {
       const rhSeries = paramSeriesMap["relative_humidity"] || [];
       const moistSeries = paramSeriesMap["substrate_moisture_index"] || [];
       const aqiSeries = paramSeriesMap["air_quality_index"] || [];
-      const hasTemp = tempSeries.length > 0;
 
-      // Adjust secondary axis label if multiple distinct metrics share it
-      if (rhSeries.length > 0 && (moistSeries.length > 0 || aqiSeries.length > 0)) {
-        secondaryUnit = "% / idx";
-      } else if (rhSeries.length === 0 && (moistSeries.length > 0 || aqiSeries.length > 0)) {
-        secondaryUnit = "index";
-      }
-
-      // Room Temperature
-      if (hasTemp) {
-        const tempProv = this.getSeriesProvenanceLabel(tempSeries);
-        const isSim = tempProv === "Simulation";
-        datasets.push({
-          label: `Room Temperature (°C) [${tempProv}]`,
-          data: sortedTsMs.map((ms) => {
-            const m = tempSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
-            return m ? m.val : null;
-          }),
-          borderColor: isSim ? "#34d399" : "#10b981",
-          backgroundColor: "rgba(16, 185, 129, 0.08)",
-          borderWidth: 2,
-          borderDash: isSim ? [4, 4] : [],
-          tension: 0.3,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
-          yAxisID: "yPrimary",
-          fill: true,
-        });
-      }
-
-      // Relative Humidity
-      if (rhSeries.length > 0) {
-        const useSec = hasTemp;
-        if (!hasTemp) primaryUnit = "%";
-        hasSecondaryAxis = hasSecondaryAxis || useSec;
-        const rhProv = this.getSeriesProvenanceLabel(rhSeries);
-        const isSim = rhProv === "Simulation";
-        datasets.push({
-          label: `Relative Humidity (%) [${rhProv}]`,
-          data: sortedTsMs.map((ms) => {
-            const m = rhSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
-            return m ? m.val : null;
-          }),
-          borderColor: "#38bdf8",
-          backgroundColor: "rgba(56, 189, 248, 0.05)",
-          borderWidth: 2,
-          borderDash: isSim ? [4, 4] : [],
-          tension: 0.3,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
-          yAxisID: useSec ? "ySecondary" : "yPrimary",
-          fill: false,
-        });
-      }
-
-      // Substrate Moisture Index (explicitly labeled as relative 0-100 index)
-      if (moistSeries.length > 0) {
-        const useSec = hasTemp || rhSeries.length > 0;
-        if (!useSec) primaryUnit = "index";
-        hasSecondaryAxis = hasSecondaryAxis || useSec;
-        const moistProv = this.getSeriesProvenanceLabel(moistSeries);
-        const isSim = moistProv === "Simulation";
-        datasets.push({
-          label: `Substrate Moisture [Relative Index 0-100] [${moistProv}]`,
-          data: sortedTsMs.map((ms) => {
-            const m = moistSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
-            return m ? m.val : null;
-          }),
-          borderColor: "#f59e0b",
-          borderDash: isSim ? [5, 4] : [],
-          borderWidth: 2,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
-          pointBackgroundColor: "#f59e0b",
-          yAxisID: useSec ? "ySecondary" : "yPrimary",
-          fill: false,
-        });
-      }
-
-      // Air Quality Index (MQ-135 raw/uncalibrated analog index)
-      if (aqiSeries.length > 0) {
-        const useSec = hasTemp || rhSeries.length > 0 || moistSeries.length > 0;
-        if (!useSec) primaryUnit = "index";
-        hasSecondaryAxis = hasSecondaryAxis || useSec;
-        const aqiProv = this.getSeriesProvenanceLabel(aqiSeries);
-        const isSim = aqiProv === "Simulation";
-        datasets.push({
-          label: `Air Quality [Raw MQ-135 Index] [${aqiProv}]`,
-          data: sortedTsMs.map((ms) => {
-            const m = aqiSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
-            return m ? m.val : null;
-          }),
-          borderColor: isSim ? "#c084fc" : "#a855f7",
-          backgroundColor: isSim ? "rgba(192, 132, 252, 0.05)" : "rgba(168, 85, 247, 0.05)",
-          borderWidth: 2,
-          borderDash: isSim ? [4, 4] : [],
-          tension: 0.3,
-          pointRadius: sortedTsMs.length > 60 ? 1 : 3,
-          pointHoverRadius: 6,
-          pointBackgroundColor: isSim ? "#c084fc" : "#a855f7",
-          yAxisID: useSec ? "ySecondary" : "yPrimary",
-          fill: false,
-        });
+      // Check if this chart is specifically for indexes
+      if (options.chartType === "indexes") {
+        primaryUnit = "idx";
+        if (moistSeries.length > 0) {
+          const isSim = this.getSeriesProvenanceLabel(moistSeries) === "Simulated";
+          datasets.push({
+            label: "Substrate Moisture (idx) [Uncalibrated] Substrate Moisture [Relative Index 0-100]",
+            data: sortedTsMs.map((ms) => {
+              const m = moistSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
+              return m ? m.val : null;
+            }),
+            borderColor: tokens.amber,
+            backgroundColor: "transparent",
+            borderWidth: 1.5,
+            borderDash: isSim ? [4, 4] : [],
+            tension: 0.2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            pointBackgroundColor: tokens.amber,
+            spanGaps: false,
+            yAxisID: "yPrimary",
+          });
+        }
+        if (aqiSeries.length > 0) {
+          const isSim = this.getSeriesProvenanceLabel(aqiSeries) === "Simulated";
+          // Label format: Air Quality [Raw MQ-135 Index]
+          datasets.push({
+            label: "Air Quality MQ-135 (idx) [Uncalibrated] Air Quality [Raw MQ-135 Index]",
+            data: sortedTsMs.map((ms) => {
+              const m = aqiSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
+              return m ? m.val : null;
+            }),
+            borderColor: tokens.purple,
+            backgroundColor: "transparent",
+            borderWidth: 1.5,
+            borderDash: isSim ? [4, 4] : [],
+            tension: 0.2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            pointBackgroundColor: tokens.purple,
+            spanGaps: false,
+            yAxisID: "yPrimary",
+          });
+        }
+      } else {
+        // Temperature & Humidity chart
+        if (tempSeries.length > 0) {
+          const isSim = this.getSeriesProvenanceLabel(tempSeries) === "Simulated";
+          datasets.push({
+            label: "Room Temperature (°C)",
+            data: sortedTsMs.map((ms) => {
+              const m = tempSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
+              return m ? m.val : null;
+            }),
+            borderColor: tokens.accent,
+            backgroundColor: "transparent",
+            borderWidth: 1.5,
+            borderDash: isSim ? [4, 4] : [],
+            tension: 0.2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            pointBackgroundColor: tokens.accent,
+            spanGaps: false,
+            yAxisID: "yPrimary",
+          });
+        }
+        if (rhSeries.length > 0) {
+          hasSecondaryAxis = tempSeries.length > 0;
+          if (!tempSeries.length) primaryUnit = "%";
+          const isSim = this.getSeriesProvenanceLabel(rhSeries) === "Simulated";
+          datasets.push({
+            label: "Relative Humidity (%)",
+            data: sortedTsMs.map((ms) => {
+              const m = rhSeries.find((p) => Math.abs(p.tsMs - ms) < 1500);
+              return m ? m.val : null;
+            }),
+            borderColor: tokens.blue,
+            backgroundColor: "transparent",
+            borderWidth: 1.5,
+            borderDash: isSim ? [4, 4] : [],
+            tension: 0.2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            pointBackgroundColor: tokens.blue,
+            spanGaps: false,
+            yAxisID: hasSecondaryAxis ? "ySecondary" : "yPrimary",
+          });
+        }
       }
     }
 
@@ -657,26 +714,28 @@ class FarmChartsManager {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 300 },
+        animation: { duration: 250 },
         interaction: { mode: "index", intersect: false },
         plugins: {
           legend: {
             position: "top",
+            align: "end",
             labels: {
-              color: "#a9bcd3",
-              font: { family: "system-ui", size: 11, weight: "600" },
-              boxWidth: 14,
-              boxHeight: 14,
+              color: tokens.text2,
+              font: { family: "Inter", size: 11, weight: "500" },
+              boxWidth: 12,
+              boxHeight: 12,
               usePointStyle: false,
             },
           },
           tooltip: {
-            backgroundColor: "#0b1f3a",
-            titleColor: "#f1f5f9",
-            bodyColor: "#a9bcd3",
-            borderColor: "#27415f",
+            backgroundColor: tokens.surface,
+            titleColor: tokens.text,
+            bodyColor: tokens.text2,
+            borderColor: tokens.border,
             borderWidth: 1,
             padding: 10,
+            boxPadding: 4,
             displayColors: true,
             callbacks: {
               label: (context) => {
@@ -689,20 +748,20 @@ class FarmChartsManager {
         },
         scales: {
           x: {
-            grid: { color: "rgba(96, 165, 250, 0.08)" },
+            grid: { display: false },
             ticks: {
-              color: "#a9bcd3",
-              font: { size: 10 },
+              color: tokens.text3,
+              font: { family: "Inter", size: 11 },
               maxTicksLimit: 8,
             },
           },
           yPrimary: {
             type: "linear",
             position: "left",
-            grid: { color: "rgba(96, 165, 250, 0.08)" },
+            grid: { color: tokens.border, drawBorder: false },
             ticks: {
-              color: "#a9bcd3",
-              font: { size: 10 },
+              color: tokens.text3,
+              font: { family: "Inter", size: 11 },
               callback: (val) => `${val} ${primaryUnit}`,
             },
           },
@@ -716,8 +775,8 @@ class FarmChartsManager {
         position: "right",
         grid: { drawOnChartArea: false },
         ticks: {
-          color: "#a9bcd3",
-          font: { size: 10 },
+          color: tokens.text3,
+          font: { family: "Inter", size: 11 },
           callback: (val) => `${val} ${secondaryUnit}`,
         },
       };
@@ -731,4 +790,3 @@ class FarmChartsManager {
 
 // Global Singleton
 window.FarmCharts = new FarmChartsManager();
-

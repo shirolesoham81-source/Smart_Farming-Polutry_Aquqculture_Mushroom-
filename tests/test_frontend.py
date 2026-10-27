@@ -62,7 +62,7 @@ def test_mushroom_page_loads():
 def test_static_css_and_js_assets_load():
     res_css = client.get("/css/style.css")
     assert res_css.status_code == 200
-    assert "--bg-base" in res_css.text
+    assert "--bg:" in res_css.text and "--surface:" in res_css.text
 
     res_api = client.get("/js/api.js")
     assert res_api.status_code == 200

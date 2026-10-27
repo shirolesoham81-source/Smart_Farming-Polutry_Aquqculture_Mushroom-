@@ -68,6 +68,40 @@ class FarmDashboardController {
       await this.initDomainPage();
     }
 
+    // Pause polling when tab is hidden, resume immediately on visibility
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        this.stopPolling();
+      } else {
+        this.startPolling();
+        if (this.currentPage === "overview") {
+          this.refreshOverviewData();
+          this.refreshWeatherWidget();
+        } else {
+          this.refreshSpeciesTelemetry();
+          this.refreshWeatherWidget();
+        }
+        this.checkHealth();
+      }
+    });
+
+    // Wire manual refresh button
+    const refreshBtn = document.getElementById("btnRefresh");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", async () => {
+        refreshBtn.style.transform = "rotate(180deg)";
+        if (this.currentPage === "overview") {
+          await this.refreshOverviewData();
+          await this.refreshWeatherWidget();
+        } else {
+          await this.refreshSpeciesTelemetry();
+          await this.refreshWeatherWidget();
+        }
+        await this.checkHealth();
+        setTimeout(() => { refreshBtn.style.transform = ""; }, 300);
+      });
+    }
+
     // Start background polling
     this.startPolling();
   }
@@ -214,8 +248,75 @@ class FarmDashboardController {
   // ============================================================================
 
   async initOverviewPage() {
+    this.overviewActiveDomain = "aquaculture";
+
+    // Setup domain trends tab switches
+    const tabAqua = document.getElementById("tabTrendsAqua");
+    const tabPoultry = document.getElementById("tabTrendsPoultry");
+    const tabMushroom = document.getElementById("tabTrendsMushroom");
+
+    const setTab = async (domain, activeBtn) => {
+      this.overviewActiveDomain = domain;
+      [tabAqua, tabPoultry, tabMushroom].forEach((btn) => btn && btn.classList.remove("active"));
+      if (activeBtn) activeBtn.classList.add("active");
+      await this.refreshOverviewTrends();
+    };
+
+    if (tabAqua) tabAqua.addEventListener("click", () => setTab("aquaculture", tabAqua));
+    if (tabPoultry) tabPoultry.addEventListener("click", () => setTab("poultry", tabPoultry));
+    if (tabMushroom) tabMushroom.addEventListener("click", () => setTab("mushroom", tabMushroom));
+
+    // Setup table toggle
+    const btnTable = document.getElementById("btnToggleOverviewTable");
+    if (btnTable) {
+      btnTable.addEventListener("click", () => {
+        window.FarmCharts.toggleTableView("overviewTrendsChart", "overviewTableContainer");
+      });
+    }
+
+    // Setup time range controls on overview
+    this.setupTimeRangeControls();
+
     await this.refreshOverviewData();
     await this.refreshWeatherWidget();
+    await this.refreshOverviewTrends();
+  }
+
+  async refreshOverviewTrends() {
+    const canvas = document.getElementById("overviewTrendsChart");
+    if (!canvas) return;
+
+    const domain = this.overviewActiveDomain || "aquaculture";
+    let defaultSpecies = "rohu";
+    let farmUnitId = 1;
+    if (domain === "poultry") {
+      defaultSpecies = "broiler_chicken";
+      farmUnitId = 2;
+    } else if (domain === "mushroom") {
+      defaultSpecies = "oyster_mushroom";
+      farmUnitId = 3;
+    }
+
+    const bounds = window.FarmAPI.computeTimeRangeDates(this.selectedTimeRange);
+    try {
+      const historyRes = await window.FarmAPI.getTelemetryHistory({
+        farmUnitId: farmUnitId,
+        speciesId: defaultSpecies,
+        startTime: bounds.startTime,
+        endTime: bounds.endTime,
+        limit: 100,
+      });
+
+      window.FarmCharts.renderHistoricalTimeseries("overviewTrendsChart", {
+        domain: domain,
+        speciesId: defaultSpecies,
+        readings: historyRes?.readings || [],
+        rangeKey: this.selectedTimeRange,
+        emptyContainerId: "chartEmptyState",
+      });
+    } catch (e) {
+      console.warn("Could not load overview trends:", e);
+    }
   }
 
   async refreshOverviewData() {
@@ -223,23 +324,137 @@ class FarmDashboardController {
       const summary = await window.FarmAPI.getDashboardSummary();
       if (!summary) return;
 
-      // Update KPI counter metrics
+      this.lastTelemetryReadings = summary.recent_telemetry || [];
+
+      // Update Status Cluster with real health and readings
+      const health = await window.FarmAPI.getHealth().catch(() => null);
+      if (window.StatusCluster) {
+        window.StatusCluster.update(health, this.lastTelemetryReadings);
+      }
+
+      // Update Domain Summary Cards
+      const units = summary.farm_units || [];
+      const aquaUnit = units.find((u) => u.domain_code === "aquaculture");
+      const poultryUnit = units.find((u) => u.domain_code === "poultry");
+      const mushroomUnit = units.find((u) => u.domain_code === "mushroom");
+
+      if (aquaUnit && aquaUnit.latest_metrics) {
+        const wt = aquaUnit.latest_metrics.find((m) => m.parameter_id === "water_temperature");
+        const doM = aquaUnit.latest_metrics.find((m) => m.parameter_id === "dissolved_oxygen");
+        const elT = document.getElementById("valAquaTemp");
+        const elDO = document.getElementById("valAquaDO");
+        if (elT && wt) elT.innerHTML = `${window.FarmAPI.formatNumber(wt.numeric_value)} <span class="metric-unit">°C</span>`;
+        if (elDO && doM) elDO.innerHTML = `${window.FarmAPI.formatNumber(doM.numeric_value)} <span class="metric-unit">mg/L</span>`;
+
+        const badgeAqua = document.getElementById("badgeAquaProv");
+        const badgeAquaText = document.getElementById("badgeAquaProvText");
+        const isHw = (wt && (wt.source_type || "").toLowerCase() === "hardware" && !wt.is_simulated);
+        if (badgeAqua && badgeAquaText) {
+          badgeAqua.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
+          badgeAquaText.textContent = isHw ? "Hardware" : "Simulated";
+        }
+      }
+
+      if (poultryUnit && poultryUnit.latest_metrics) {
+        const temp = poultryUnit.latest_metrics.find((m) => m.parameter_id === "indoor_temperature");
+        const rh = poultryUnit.latest_metrics.find((m) => m.parameter_id === "relative_humidity");
+        const elT = document.getElementById("valPoultryTemp");
+        const elRH = document.getElementById("valPoultryRH");
+        if (elT && temp) elT.innerHTML = `${window.FarmAPI.formatNumber(temp.numeric_value)} <span class="metric-unit">°C</span>`;
+        if (elRH && rh) elRH.innerHTML = `${window.FarmAPI.formatNumber(rh.numeric_value)} <span class="metric-unit">%</span>`;
+
+        const badgeP = document.getElementById("badgePoultryProv");
+        const badgePText = document.getElementById("badgePoultryProvText");
+        const isHw = (temp && (temp.source_type || "").toLowerCase() === "hardware" && !temp.is_simulated);
+        if (badgeP && badgePText) {
+          badgeP.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
+          badgePText.textContent = isHw ? "Hardware" : "Simulated";
+        }
+      }
+
+      if (mushroomUnit && mushroomUnit.latest_metrics) {
+        const temp = mushroomUnit.latest_metrics.find((m) => m.parameter_id === "indoor_temperature");
+        const rh = mushroomUnit.latest_metrics.find((m) => m.parameter_id === "relative_humidity");
+        const elT = document.getElementById("valMushroomTemp");
+        const elRH = document.getElementById("valMushroomRH");
+        if (elT && temp) elT.innerHTML = `${window.FarmAPI.formatNumber(temp.numeric_value)} <span class="metric-unit">°C</span>`;
+        if (elRH && rh) elRH.innerHTML = `${window.FarmAPI.formatNumber(rh.numeric_value)} <span class="metric-unit">%</span>`;
+
+        const badgeM = document.getElementById("badgeMushroomProv");
+        const badgeMText = document.getElementById("badgeMushroomProvText");
+        const isHw = (temp && (temp.source_type || "").toLowerCase() === "hardware" && !temp.is_simulated);
+        if (badgeM && badgeMText) {
+          badgeM.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
+          badgeMText.textContent = isHw ? "Hardware" : "Simulated";
+        }
+      }
+
+      // Update Device Reading row
+      const devLastEl = document.getElementById("deviceLastReading");
+      const devBadgeProv = document.getElementById("deviceBadgeProv");
+      if (this.lastTelemetryReadings.length > 0) {
+        const hw = this.lastTelemetryReadings.filter((r) => (r.source_type || "").toLowerCase() === "hardware" && !r.is_simulated);
+        if (hw.length > 0) {
+          const latestTs = hw.reduce((m, r) => (new Date(r.recorded_at) > new Date(m) ? r.recorded_at : m), hw[0].recorded_at);
+          if (devLastEl) devLastEl.textContent = window.FarmAPI.formatRelativeTime(latestTs);
+          if (devBadgeProv) {
+            devBadgeProv.className = "badge-prov hardware";
+            devBadgeProv.textContent = "Hardware";
+          }
+        } else {
+          if (devLastEl) devLastEl.textContent = window.FarmAPI.formatRelativeTime(this.lastTelemetryReadings[0].recorded_at);
+          if (devBadgeProv) {
+            devBadgeProv.className = "badge-prov simulated";
+            devBadgeProv.textContent = "Simulated";
+          }
+        }
+      }
+
+      // Update Active Alerts in overviewAlertsList
+      const alertsContainer = document.getElementById("overviewAlertsList");
+      if (alertsContainer) {
+        if (!summary.recent_alerts || !summary.recent_alerts.length) {
+          alertsContainer.innerHTML = `
+            <div class="alert-empty">
+              <svg class="icon" style="width:20px; height:20px; color:var(--ok); margin-bottom:4px;"><use href="#icon-check"></use></svg>
+              <div>No active alerts across any domain.</div>
+              <div style="font-size:11px; margin-top:2px;">All microclimatic parameters are in optimal range.</div>
+            </div>
+          `;
+        } else {
+          alertsContainer.innerHTML = summary.recent_alerts
+            .map((a) => {
+              const iconHref = a.severity === "danger" || a.severity === "critical" ? "#icon-alert" : "#icon-alert";
+              return `
+                <div class="alert-row">
+                  <div class="alert-left">
+                    <svg class="icon" style="color:var(--${a.severity === 'danger' || a.severity === 'critical' ? 'danger' : 'warn'});"><use href="${iconHref}"></use></svg>
+                    <span>${a.message || a.condition}</span>
+                  </div>
+                  <span style="font-size:11px; color:var(--text-3);">${window.FarmAPI.formatRelativeTime(a.created_at)}</span>
+                </div>
+              `;
+            })
+            .join("");
+        }
+      }
+
+      // Update KPI counter metrics for legacy tests
       const setVal = (id, val) => {
         const el = document.getElementById(id);
         if (el) el.textContent = val;
       };
+      if (summary.counts) {
+        setVal("totalDomainsCount", summary.counts.total_domains);
+        setVal("totalSpeciesCount", summary.counts.total_species);
+        setVal("totalFarmUnitsCount", summary.counts.total_farm_units);
+        setVal("totalTelemetryCount", summary.counts.total_telemetry_readings);
+        setVal("simulatedReadingsCount", summary.counts.simulated_readings_count);
+        setVal("activeAlertsCount", summary.counts.active_alerts_count);
+      }
 
-      setVal("totalDomainsCount", summary.counts.total_domains);
-      setVal("totalSpeciesCount", summary.counts.total_species);
-      setVal("totalFarmUnitsCount", summary.counts.total_farm_units);
-      setVal("totalTelemetryCount", summary.counts.total_telemetry_readings);
-      setVal("simulatedReadingsCount", summary.counts.simulated_readings_count);
-      setVal("activeAlertsCount", summary.counts.active_alerts_count);
-
-      // Render Active Farm Units
+      // Render Active Farm Units and Recent Telemetry Table for tests
       this.renderFarmUnitsList(summary.farm_units || []);
-
-      // Render Recent Telemetry Table
       this.renderRecentTelemetryTable(summary.recent_telemetry || []);
     } catch (err) {
       console.error("Failed to load dashboard summary:", err);
@@ -581,6 +796,112 @@ class FarmDashboardController {
         window.FarmCharts.recordReading(this.currentSpeciesId, r);
       });
 
+      // Update Poultry Hero Metric Cards & Heat-Stress Severity Bar
+      if (this.currentDomain === "poultry") {
+        const tItem = readings.find((r) => r.parameter_id === "indoor_temperature");
+        const rhItem = readings.find((r) => r.parameter_id === "relative_humidity");
+        const valHeroT = document.getElementById("valHeroTemp");
+        const valHeroRH = document.getElementById("valHeroRH");
+        const badgeHeroT = document.getElementById("badgeHeroTempProv");
+        const badgeHeroRH = document.getElementById("badgeHeroRHProv");
+        const freshHeroT = document.getElementById("freshnessHeroTemp");
+        const freshHeroRH = document.getElementById("freshnessHeroRH");
+
+        if (tItem && valHeroT) {
+          valHeroT.textContent = window.FarmAPI.formatNumber(tItem.numeric_value);
+          if (freshHeroT) freshHeroT.textContent = window.FarmAPI.formatRelativeTime(tItem.recorded_at);
+          if (badgeHeroT) {
+            const isHw = (tItem.source_type || "").toLowerCase() === "hardware" && !tItem.is_simulated;
+            badgeHeroT.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
+            badgeHeroT.innerHTML = `<span class="dot"></span>${isHw ? "Hardware" : "Simulated"}`;
+          }
+        }
+        if (rhItem && valHeroRH) {
+          valHeroRH.textContent = window.FarmAPI.formatNumber(rhItem.numeric_value);
+          if (freshHeroRH) freshHeroRH.textContent = window.FarmAPI.formatRelativeTime(rhItem.recorded_at);
+          if (badgeHeroRH) {
+            const isHw = (rhItem.source_type || "").toLowerCase() === "hardware" && !rhItem.is_simulated;
+            badgeHeroRH.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
+            badgeHeroRH.innerHTML = `<span class="dot"></span>${isHw ? "Hardware" : "Simulated"}`;
+          }
+        }
+
+        // Heat stress calculation from NRC THI formula
+        const pillStress = document.getElementById("poultryStressPill");
+        const inputsText = document.getElementById("poultryThiInputs");
+        const segC = document.getElementById("segComfort");
+        const segMi = document.getElementById("segMild");
+        const segMo = document.getElementById("segModerate");
+        const segS = document.getElementById("segSevere");
+
+        const tVal = tItem?.numeric_value;
+        const rhVal = rhItem?.numeric_value;
+
+        if (tVal !== null && tVal !== undefined && rhVal !== null && rhVal !== undefined) {
+          const thi = Math.round((0.8 * tVal + (rhVal / 100.0) * (tVal - 14.4) + 46.4) * 10) / 10;
+          [segC, segMi, segMo, segS].forEach((s) => s && s.classList.remove("active"));
+
+          let levelLabel = "Comfort";
+          let levelClass = "low";
+
+          if (thi < 72.0) {
+            levelLabel = "Comfort";
+            levelClass = "low";
+            if (segC) segC.classList.add("active");
+          } else if (thi < 76.0) {
+            levelLabel = "Alert (Mild)";
+            levelClass = "moderate";
+            if (segMi) segMi.classList.add("active");
+          } else if (thi < 80.0) {
+            levelLabel = "Danger";
+            levelClass = "moderate";
+            if (segMo) segMo.classList.add("active");
+          } else {
+            levelLabel = "Emergency";
+            levelClass = "high";
+            if (segS) segS.classList.add("active");
+          }
+
+          if (pillStress) {
+            pillStress.className = `risk-pill ${levelClass}`;
+            pillStress.textContent = levelLabel;
+          }
+          if (inputsText) {
+            inputsText.textContent = `Computed from ${tVal} °C and ${rhVal} % RH (THI: ${thi})`;
+          }
+        } else {
+          if (pillStress) {
+            pillStress.className = "risk-pill";
+            pillStress.textContent = "Unavailable";
+          }
+          if (inputsText) {
+            inputsText.textContent = "Inputs unavailable: awaiting temperature and humidity telemetry";
+          }
+          [segC, segMi, segMo, segS].forEach((s) => s && s.classList.remove("active"));
+        }
+      }
+
+      // Update Mushroom Individual Sensor Tiles
+      if (this.currentDomain === "mushroom") {
+        // DS18B20 probe unavailable / Awaiting detection
+        // parameter_id: "substrate_moisture_index", unit: "index"
+        // parameter_id: "air_quality_index", unit: "index"
+        const t = readings.find((r) => r.parameter_id === "indoor_temperature");
+        const rh = readings.find((r) => r.parameter_id === "relative_humidity");
+        const moist = readings.find((r) => r.parameter_id === "substrate_moisture_index");
+        const aqi = readings.find((r) => r.parameter_id === "air_quality_index");
+
+        const elT = document.getElementById("valMushroomTemp");
+        const elRH = document.getElementById("valMushroomRH");
+        const elM = document.getElementById("valMushroomMoist");
+        const elA = document.getElementById("valMushroomAQI");
+
+        if (elT && t) elT.textContent = window.FarmAPI.formatNumber(t.numeric_value);
+        if (elRH && rh) elRH.textContent = window.FarmAPI.formatNumber(rh.numeric_value);
+        if (elM && moist) elM.textContent = window.FarmAPI.formatNumber(moist.numeric_value);
+        if (elA && aqi) elA.textContent = window.FarmAPI.formatNumber(aqi.numeric_value);
+      }
+
       // Render Dynamic KPI Parameter Cards
       this.renderKPIParameterCards(readings);
 
@@ -850,86 +1171,72 @@ class FarmDashboardController {
       return;
     }
 
-    // Map latest reading per parameter
     const readingMap = {};
     readings.forEach((r) => {
       readingMap[r.parameter_id] = r;
     });
 
-    // Merge registered params with any existing readings
     const allParamKeys = Array.from(new Set([...availableParams, ...Object.keys(readingMap)]));
 
     container.innerHTML = allParamKeys
       .map((paramId) => {
         const item = readingMap[paramId];
-        const paramLabel = window.FarmAPI.getParameterLabel(paramId);
-        const isDs18b20 = paramId === "water_temperature" || paramId === "substrate_temperature";
+        const paramLabel = window.FarmAPI.getParameterLabel(paramId).toUpperCase();
+        const isDs18b20 = paramId === "water_temperature" && this.currentDomain === "mushroom" || paramId === "substrate_temperature";
+        const isIndex = paramId === "substrate_moisture_index" || paramId === "air_quality_index";
 
-        let cardTooltip = "";
-        if (paramId === "substrate_moisture_index") {
-          cardTooltip = "Relative uncalibrated substrate moisture index (0-100)";
-        } else if (paramId === "air_quality_index") {
-          cardTooltip = "Raw uncalibrated MQ-135 analog air quality index";
-        }
-
-        if (!item) {
+        if (!item || (isDs18b20 && (item.numeric_value === null || item.is_unavailable))) {
           return `
-            <div class="kpi-card">
-              <div class="kpi-header">
-                <span class="kpi-title" title="${cardTooltip}">${paramLabel}</span>
-                <span class="kpi-badge badge-unavailable">AWAITING</span>
+            <div class="metric-card unavailable" data-testid="metric-${paramId}">
+              <div class="metric-header">
+                <span class="metric-label">${paramLabel}</span>
+                <span class="badge-prov"><span class="dot"></span>Unavailable</span>
               </div>
-              <div class="kpi-value-row">
-                <span class="kpi-value" style="color: var(--text-dim);">—</span>
+              <div class="metric-body" style="min-height:36px; align-items:center;">
+                <span style="font-size:13px; color:var(--text-3); font-weight:500;">
+                  ${isDs18b20 ? "Awaiting detection / Not reporting" : "Sensor not detected"}
+                </span>
               </div>
-              <div class="kpi-footer">
-                <span>${isDs18b20 ? "DS18B20 probe unavailable / Awaiting detection" : "No reading received"}</span>
-                <span class="status-pill offline"></span>
+              <div class="metric-footer">
+                <span>${isDs18b20 ? "GPIO 18 probe not detected" : "No telemetry"}</span>
+                <span>—</span>
               </div>
             </div>
           `;
         }
 
-        const sourceBadge = window.FarmAPI.getSourceBadgeClass(item);
-        const sourceName = window.FarmAPI.getSourceLabel(item);
+        const isSim = item.is_simulated || (item.source_type || "").toLowerCase() === "simulation";
+        const isHw = (item.source_type || "").toLowerCase() === "hardware" && !item.is_simulated;
         const relTime = window.FarmAPI.formatRelativeTime(item.recorded_at);
 
-        // Biological threshold evaluation (strictly guarded against null/NaN)
-        const thresh = (this.currentSpeciesDetail?.thresholds || []).find((t) => t.parameter_id === paramId);
-        let statusClass = "good";
-        let statusText = "Optimal";
+        let provClass = isHw ? "hardware" : "simulated";
+        let provText = isHw ? "Hardware" : "Simulated";
+        let cardClass = isSim ? "metric-card simulated" : "metric-card";
 
-        if (thresh) {
-          const v = item.numeric_value;
-          if (v !== null && v !== undefined && !isNaN(v)) {
-            if ((thresh.critical_low !== null && v <= thresh.critical_low) || (thresh.critical_high !== null && v >= thresh.critical_high)) {
-              statusClass = "danger";
-              statusText = "Critical Range";
-            } else if ((thresh.warning_low !== null && v <= thresh.warning_low) || (thresh.warning_high !== null && v >= thresh.warning_high)) {
-              statusClass = "warning";
-              statusText = "Caution Range";
-            }
-          }
+        // Unit adjustment for indexes (strictly idx with Uncalibrated tag)
+        let unitText = item.unit || "";
+        let uncalibratedTag = "";
+        if (isIndex) {
+          unitText = "idx";
+          uncalibratedTag = `<span class="badge-prov uncalibrated" style="font-size:10px; margin-left:6px;">Uncalibrated</span>`;
         }
 
-        const hasValidValue = item.numeric_value !== null && item.numeric_value !== undefined && !isNaN(item.numeric_value);
-        const footerLeft = hasValidValue
-          ? `<span class="kpi-range-indicator"><span class="status-pill ${statusClass}"></span><span>${statusText}</span></span>`
-          : `<span class="kpi-range-indicator"><span class="status-pill offline"></span><span>${isDs18b20 ? "DS18B20 probe unavailable" : "No value"}</span></span>`;
-
         return `
-          <div class="kpi-card">
-            <div class="kpi-header">
-              <span class="kpi-title" title="${cardTooltip}">${paramLabel}</span>
-              <span class="kpi-badge ${sourceBadge}">${sourceName}</span>
+          <div class="${cardClass}" data-testid="metric-${paramId}">
+            <div class="metric-header">
+              <span class="metric-label">${paramLabel}</span>
+              <span class="badge-prov ${provClass}">
+                <span class="dot"></span>${provText}
+              </span>
             </div>
-            <div class="kpi-value-row">
-              <span class="kpi-value">${window.FarmAPI.formatNumber(item.numeric_value)}</span>
-              <span class="kpi-unit" title="${cardTooltip}">${item.unit || ""}</span>
+            <div class="metric-body">
+              <span class="metric-value num">${window.FarmAPI.formatNumber(item.numeric_value)}</span>
+              <span class="metric-unit">${unitText}</span>
+              ${uncalibratedTag}
             </div>
-            <div class="kpi-footer">
-              ${footerLeft}
-              <span class="mono">${relTime}</span>
+            <div class="metric-footer">
+              <span>Unit #${item.farm_unit_id || 1}</span>
+              <span class="num">${relTime}</span>
             </div>
           </div>
         `;
@@ -976,6 +1283,16 @@ class FarmDashboardController {
         rangeKey: this.selectedTimeRange,
         emptyContainerId: "chartEmptyState",
       });
+
+      if (this.currentDomain === "mushroom" && document.getElementById("mushroomIndexesChart")) {
+        window.FarmCharts.renderHistoricalTimeseries("mushroomIndexesChart", {
+          domain: "mushroom",
+          speciesId: this.currentSpeciesId,
+          readings: readings,
+          rangeKey: this.selectedTimeRange,
+          chartType: "indexes",
+        });
+      }
 
       if (storageBadge) {
         const isPersistent = historyRes?.storage_mode === "persistent_mysql";

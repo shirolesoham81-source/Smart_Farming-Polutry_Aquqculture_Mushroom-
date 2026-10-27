@@ -19,52 +19,53 @@ client = TestClient(app)
 FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
 
 
-def test_phase10_navy_blue_css_tokens():
-    """Verify presence and values of mandated navy blue palette tokens in style.css."""
+def test_phase10_monochrome_instrument_css_tokens():
+    """Verify presence and values of mandated Monochrome Instrument palette tokens in style.css."""
     css_path = os.path.join(FRONTEND_DIR, "css", "style.css")
     assert os.path.exists(css_path), "style.css does not exist"
 
     with open(css_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Core surfaces
-    assert "--bg-base: #071426;" in content
-    assert "--bg-sidebar: #0b1f3a;" in content
-    assert "--bg-surface: #102744;" in content
-    assert "--bg-surface-elevated: #142f50;" in content
-    assert "--border-medium: #27415f;" in content
+    # Core surfaces (Light pure white #FFFFFF, Dark matte black #0B0B0C)
+    assert "--bg: #FFFFFF;" in content
+    assert "--bg: #0B0B0C;" in content
+    assert "--surface: #FFFFFF;" in content
+    assert "--surface: #111113;" in content
+    assert "--subtle: #F7F7F8;" in content
+    assert "--border: #E6E6E9;" in content
+    assert "--border-strong: #D4D4D8;" in content
 
-    # Accent blues
-    assert "--color-primary: #3b82f6;" in content
-    assert "--color-primary-light: #60a5fa;" in content
+    # Accent Emerald (#047857 light, #34D399 dark)
+    assert "--accent: #047857;" in content
+    assert "--accent: #34D399;" in content
 
     # High-contrast text
-    assert "--text-main: #f1f5f9;" in content
-    assert "--text-muted: #a9bcd3;" in content
+    assert "--text: #0A0A0B;" in content
+    assert "--text: #ECECEE;" in content
+    assert "--text-2: #52525B;" in content
+    assert "--text-3: #71717A;" in content
 
-    # Status indicators
-    assert "--status-good: #34d399;" in content
-    assert "--status-warning: #fbbf24;" in content
-    assert "--status-danger: #f87171;" in content
+    # Semantic Status indicators
+    assert "--ok: #16A34A;" in content
+    assert "--warn: #B45309;" in content
+    assert "--danger: #DC2626;" in content
 
 
-def test_phase10_chartjs_navy_alignment():
-    """Verify that frontend/js/charts.js uses navy theme tooltips, gridlines, and ticks."""
+def test_phase10_chartjs_monochrome_alignment():
+    """Verify that frontend/js/charts.js uses dynamic CSS tokens, 1.5px lines, and no point markers."""
     js_path = os.path.join(FRONTEND_DIR, "js", "charts.js")
     assert os.path.exists(js_path), "charts.js does not exist"
 
     with open(js_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Navy tooltip colors
-    assert '#0b1f3a' in content
-    assert '#27415f' in content
-
-    # Navy gridlines
-    assert 'rgba(96, 165, 250, 0.08)' in content
-
-    # Ticks color
-    assert '#a9bcd3' in content
+    # Dynamic theme token accessor and clean 1.5px lines without markers
+    assert "getThemeTokens" in content
+    assert "--accent" in content
+    assert "borderWidth: 1.5" in content
+    assert "pointRadius: 0" in content
+    assert "spanGaps: false" in content
 
 
 def test_phase10_consistent_navigation_across_all_four_pages():
