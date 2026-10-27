@@ -116,7 +116,7 @@ class TelemetryRepository:
                         TelemetryReading.parameter_id == subq.c.parameter_id,
                         TelemetryReading.recorded_at == subq.c.max_recorded_at,
                     ),
-                ).order_by(desc(TelemetryReading.recorded_at))
+                ).order_by(desc(TelemetryReading.recorded_at), desc(TelemetryReading.id))
 
                 records = query.all()
                 if records:
