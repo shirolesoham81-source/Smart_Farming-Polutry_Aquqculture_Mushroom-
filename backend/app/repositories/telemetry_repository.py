@@ -7,7 +7,7 @@ from typing import List, Optional, Dict, Any, Tuple
 from datetime import datetime, timezone
 from collections import deque
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, asc, func
+from sqlalchemy import desc, asc, func, and_
 from backend.app.models.telemetry import TelemetryReading
 from backend.app.models.domain import Domain
 from backend.app.models.species import Species
@@ -97,15 +97,28 @@ class TelemetryRepository:
         # 1. Try MySQL database query first
         if self.db is not None:
             try:
-                # Query distinct latest reading per (farm_unit_id, parameter_id)
-                query = self.db.query(TelemetryReading)
+                # Query distinct latest reading per (farm_unit_id, parameter_id) via max(recorded_at)
+                subq = self.db.query(
+                    TelemetryReading.farm_unit_id,
+                    TelemetryReading.parameter_id,
+                    func.max(TelemetryReading.recorded_at).label("max_recorded_at"),
+                )
                 if farm_unit_id is not None:
-                    query = query.filter(TelemetryReading.farm_unit_id == farm_unit_id)
+                    subq = subq.filter(TelemetryReading.farm_unit_id == farm_unit_id)
                 if clean_species:
-                    query = query.filter(TelemetryReading.species_id == clean_species)
+                    subq = subq.filter(TelemetryReading.species_id == clean_species)
+                subq = subq.group_by(TelemetryReading.farm_unit_id, TelemetryReading.parameter_id).subquery()
 
-                # Order newest first
-                records = query.order_by(desc(TelemetryReading.recorded_at)).limit(200).all()
+                query = self.db.query(TelemetryReading).join(
+                    subq,
+                    and_(
+                        TelemetryReading.farm_unit_id == subq.c.farm_unit_id,
+                        TelemetryReading.parameter_id == subq.c.parameter_id,
+                        TelemetryReading.recorded_at == subq.c.max_recorded_at,
+                    ),
+                ).order_by(desc(TelemetryReading.recorded_at))
+
+                records = query.all()
                 if records:
                     seen = set()
                     latest = []
