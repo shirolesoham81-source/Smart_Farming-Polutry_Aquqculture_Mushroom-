@@ -1,0 +1,121 @@
+{
+  "registry_version": "1.1.0",
+  "updated_at": "2026-10-14T11:55:00Z",
+  "models": [
+    {
+      "model_id": "aqua_tilapia_health_risk",
+      "version": "1.1.0",
+      "type": "scikit_learn_pipeline",
+      "method_type": "threshold_demo",
+      "evaluation_status": "demonstration_only",
+      "domain": "aquaculture",
+      "applicable_species": ["tilapia"],
+      "target_description": "Tilapia biological health risk classification (Stable vs At Risk). AUDIT FINDING: Target in source data is deterministically defined as water_temperature > 28.0°C (100% concordance, 0 discrepancies across all 4,383 rows).",
+      "dataset_provenance": "Universidad de Córdoba, Colombia (2024) - Real IoT freshwater pond deployment",
+      "artifact_path": "ai/models/aqua_tilapia_health_risk.joblib",
+      "features": [
+        {"name": "water_temperature", "unit": "°C", "type": "float"},
+        {"name": "dissolved_oxygen", "unit": "mg/L", "type": "float"},
+        {"name": "ph_level", "unit": "pH", "type": "float"},
+        {"name": "turbidity_ntu", "unit": "NTU", "type": "float"}
+      ],
+      "evaluation": {
+        "balanced_accuracy": 1.0,
+        "f1_score": 1.0,
+        "roc_auc": 1.0,
+        "baseline_comparison": "Outperforms DummyClassifier (0.50) and LogisticRegression (0.98)",
+        "audit_reliability_status": "Threshold-Leaked Decision Stump. Model learns synthetic rule T > 28°C. 96.2% of At Risk cases occur in March 2024. Random split exhibits temporal autocorrelation leakage. Not scientifically validated as an independent biological disease predictor."
+      },
+      "limitations": "Threshold demonstration model. Target represents a thermal threshold (>28°C) rather than clinical disease diagnosis. Requires DO, pH, and Turbidity probes not present in the base ESP32 hardware kit. Does not generalize to Rohu, Catla, or Common Carp."
+    },
+    {
+      "model_id": "aqua_fishpond_degradation",
+      "version": "1.1.0",
+      "type": "scikit_learn_pipeline",
+      "method_type": "threshold_demo",
+      "evaluation_status": "demonstration_only",
+      "domain": "aquaculture",
+      "applicable_species": ["rohu", "catla", "common_carp", "tilapia"],
+      "target_description": "Multiclass freshwater fishpond water quality degradation severity (Normal, Caution, Warning, Severe). AUDIT FINDING: Target classes in source CSV are deterministically defined by hard intervals on turbidity_NTU (<25: Normal, 25-50: Caution, 50-150: Warning, >=150: Severe with 0 discrepancies across all 2,153 rows).",
+      "dataset_provenance": "Zenodo Record 19210095 - Multisensor freshwater fishpond water quality dataset (semi-synthetic threshold labeling)",
+      "artifact_path": "ai/models/aqua_fishpond_degradation.joblib",
+      "features": [
+        {"name": "temp_C", "unit": "°C", "type": "float", "alias": "water_temperature"},
+        {"name": "pH", "unit": "pH", "type": "float", "alias": "ph_level"},
+        {"name": "do_mgL", "unit": "mg/L", "type": "float", "alias": "dissolved_oxygen"},
+        {"name": "turbidity_NTU", "unit": "NTU", "type": "float", "alias": "turbidity_ntu"},
+        {"name": "tds_mgL", "unit": "mg/L", "type": "float", "alias": "total_dissolved_solids"},
+        {"name": "ec_uScm", "unit": "µS/cm", "type": "float", "alias": "electrical_conductivity"},
+        {"name": "orp_mV", "unit": "mV", "type": "float", "alias": "oxidation_reduction_potential"}
+      ],
+      "evaluation": {
+        "balanced_accuracy": 1.0,
+        "baseline_comparison": "Outperforms Stratified DummyClassifier (0.28)",
+        "audit_reliability_status": "Threshold-Leaked Rule Approximator. Target is an analytical threshold classification of turbidity, pH, and EC. In a chronological holdout split, training data contains zero Severe class rows. Random split exploits 5-minute sampling autocorrelation."
+      },
+      "limitations": "Requires full 7-parameter probe suite including ORP, EC, and optical turbidity. Values cannot be fabricated or assumed. Suitable for pond environment screening, not clinical fish health prediction."
+    },
+    {
+      "model_id": "poultry_broiler_heat_stress",
+      "version": "1.1.0",
+      "type": "scikit_learn_pipeline",
+      "method_type": "direct_formula",
+      "evaluation_status": "evaluated",
+      "domain": "poultry",
+      "applicable_species": ["broiler_chicken"],
+      "target_description": "Bioclimatic Temperature-Humidity Index (THI) heat stress severity (Comfort, Mild Stress, Moderate Stress, Severe Stress). Direct evaluation of the NRC / Zulovich analytical formula is preferred over statistical approximation.",
+      "dataset_provenance": "Mendeley Data DOI 10.17632/m9nsjhtsph.1 - Empirical broiler environmental monitoring logs (1,920 rows)",
+      "artifact_path": "ai/models/poultry_broiler_heat_stress.joblib",
+      "features": [
+        {"name": "indoor_temperature", "unit": "°C", "type": "float"},
+        {"name": "relative_humidity", "unit": "%", "type": "float"},
+        {"name": "ammonia_ppm", "unit": "ppm", "type": "float", "default": 5.0},
+        {"name": "co2_ppm", "unit": "ppm", "type": "float", "default": 1000.0},
+        {"name": "bird_age_days", "unit": "days", "type": "float", "default": 21.0}
+      ],
+      "evaluation": {
+        "balanced_accuracy": 0.9388,
+        "baseline_comparison": "Outperforms Most Frequent DummyClassifier (0.25)",
+        "audit_reliability_status": "Circular Rule Approximation. Gradient Boosting model approximates the deterministic THI formula. In production, direct analytical rule evaluation is used for exactness and transparency."
+      },
+      "limitations": "Calibrated for commercial meat broilers (Cobb/Ross). Evaluates bioclimatic thermal comfort, NOT clinical disease or mortality diagnosis. Does not generalize to Desi chickens, Layer hens, or Turkeys without provisional disclaimers."
+    }
+  ],
+  "rule_engines": [
+    {
+      "engine_id": "mushroom_environmental_suitability",
+      "version": "1.1.0",
+      "method_type": "rule_based",
+      "evaluation_status": "evaluated",
+      "domain": "mushroom",
+      "applicable_species": ["oyster_mushroom", "button_mushroom", "milky_mushroom", "shiitake"],
+      "description": "Deterministic bioclimatic suitability engine calculating 0-100% microclimate index and stage-specific deviation alerts",
+      "provenance": "ICAR-Directorate of Mushroom Research (DMR), Solan, Himachal Pradesh",
+      "is_ml_model": false,
+      "features": [
+        {"name": "indoor_temperature", "unit": "°C"},
+        {"name": "relative_humidity", "unit": "%"},
+        {"name": "substrate_temperature", "unit": "°C", "optional": true},
+        {"name": "co2_ppm", "unit": "ppm", "optional": true},
+        {"name": "substrate_moisture_index", "unit": "%", "optional": true}
+      ]
+    }
+  ],
+  "unsupported_tasks": [
+    {
+      "task": "poultry_mortality_prediction",
+      "domain": "poultry",
+      "reason": "Available dataset (Senegal poultry logs) has only N=22 summary observations. Training an ML model on 22 rows would yield extreme overfitting and invalid generalization."
+    },
+    {
+      "task": "mushroom_disease_prediction",
+      "domain": "mushroom",
+      "reason": "No verifiable sensor or image dataset with validated pathogenic contamination labels (e.g. Trichoderma green mold, Mycogone wet bubble) exists in the workspace. Synthetic label fabrication is prohibited."
+    },
+    {
+      "task": "desi_chicken_and_turkey_ml_models",
+      "domain": "poultry",
+      "reason": "No genuine empirical microclimate time-series dataset exists for Desi Chicken or Turkey in the workspace. Broiler models cannot be transferred without independent evidence."
+    }
+  ]
+}

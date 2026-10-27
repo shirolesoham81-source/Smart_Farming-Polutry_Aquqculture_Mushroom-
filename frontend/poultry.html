@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Poultry Monitoring | Smart Farm IoT System</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐔</text></svg>">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Responsive Sidebar Navigation -->
+    <aside class="sidebar" id="appSidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon" style="background: linear-gradient(135deg, #d97706, #fbbf24);">🐔</div>
+        <div class="brand-text">
+          <h1>SmartFarm IoT</h1>
+          <span style="color: #fbbf24;">Poultry Sector</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-title">Farming Domains</div>
+        <a href="/" class="nav-link">
+          <span class="nav-icon">📊</span>
+          <span>Dashboard / Overview</span>
+        </a>
+        <a href="/aquaculture.html" class="nav-link">
+          <span class="nav-icon">🐟</span>
+          <span>Aquaculture</span>
+          <span class="nav-badge nav-badge-aqua">Pond</span>
+        </a>
+        <a href="/poultry.html" class="nav-link active">
+          <span class="nav-icon">🐔</span>
+          <span>Poultry</span>
+          <span class="nav-badge nav-badge-poultry">Shed</span>
+        </a>
+        <a href="/mushroom.html" class="nav-link">
+          <span class="nav-icon">🍄</span>
+          <span>Mushroom Farming</span>
+          <span class="nav-badge nav-badge-mushroom">Room</span>
+        </a>
+
+        <div class="nav-section-title">Operations &amp; Views</div>
+        <a href="#historical-trends" class="nav-link">
+          <span class="nav-icon">📈</span>
+          <span>Historical Trends</span>
+        </a>
+        <a href="#alerts-monitoring" class="nav-link">
+          <span class="nav-icon">⚠️</span>
+          <span>Alerts and Monitoring</span>
+        </a>
+        <a href="#weather-intelligence" class="nav-link">
+          <span class="nav-icon">🌤️</span>
+          <span>Weather Intelligence</span>
+        </a>
+
+        <div class="nav-section-title">System &amp; API</div>
+        <a href="/docs" target="_blank" rel="noopener noreferrer" class="nav-link">
+          <span class="nav-icon">⚡</span>
+          <span>FastAPI Docs</span>
+        </a>
+        <a href="/api/v1/health" target="_blank" rel="noopener noreferrer" class="nav-link">
+          <span class="nav-icon">🩺</span>
+          <span>API Health</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="system-status-indicator">
+          <span class="status-dot" id="systemStatusDot"></span>
+          <span class="system-status-text" id="systemStatusText">Operational</span>
+        </div>
+        <div class="system-sub-info" id="dbSubInfo">MySQL 8.0: Verifying...</div>
+      </div>
+    </aside>
+
+    <!-- Main Viewport Area -->
+    <main class="main-wrapper">
+      <!-- Connection Failure Banner -->
+      <div class="connection-banner" id="connectionBanner">
+        <span id="connectionBannerMsg">Backend connection lost. Retrying...</span>
+        <button class="btn btn-secondary btn-sm" onclick="window.Dashboard.checkHealth()">Retry</button>
+      </div>
+
+      <!-- Top Header -->
+      <header class="top-header">
+        <div class="header-left">
+          <button class="menu-toggle" id="mobileMenuToggle" aria-label="Toggle Navigation">&#9776;</button>
+          <div class="page-title-group">
+            <h2 id="headerSpeciesCommonName">Broiler Shed Climate</h2>
+            <div class="page-breadcrumb">
+              <span>Poultry</span> &bull;
+              <span id="headerSpeciesSciName" style="font-style: italic; color: #fbbf24;">Gallus domesticus</span> &bull;
+              <span id="headerSpeciesPurpose" style="color: var(--text-dim);">Commercial Meat Broiler</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <span id="dbHeaderBadge" class="kpi-badge badge-unavailable">Storage: Checking...</span>
+          <div class="clock-display" id="systemClock">--:--:--</div>
+          <button class="btn btn-primary btn-sm btn-open-sim">
+            <span>⚡ Simulate Shed Sensor</span>
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="window.Dashboard.refreshSpeciesTelemetry(); window.Dashboard.refreshWeatherWidget();">
+            <span>&#8635; Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Content Body -->
+      <div class="content-body">
+        <!-- Controls Bar: Species Selector & Freshness Indicator -->
+        <div class="controls-bar" style="border-left: 4px solid var(--domain-poultry);">
+          <div class="controls-group">
+            <span class="control-label">Target Avian Species:</span>
+            <select class="select-input" id="speciesSelect" style="min-width: 280px;">
+              <option value="broiler_chicken" selected>Broiler Chicken (Commercial Meat)</option>
+              <option value="layer_chicken">Layer Chicken (Commercial Table Egg)</option>
+              <option value="country_chicken_desi">Country Chicken (Desi Indigenous)</option>
+              <option value="turkey">Turkey (Meleagris gallopavo)</option>
+            </select>
+          </div>
+
+          <div class="controls-group">
+            <span class="header-badge simulation" id="telemetryModeBadge">
+              <span class="status-pill" id="telemetryModePill" style="background-color: var(--source-sim);"></span>
+              <span id="telemetryModeText">Simulation Mode Active</span>
+            </span>
+            <span class="freshness-tag" id="telemetryFreshness">Awaiting Telemetry</span>
+          </div>
+        </div>
+
+        <!-- Dynamic Parameter KPI Cards Grid -->
+        <div>
+          <h3 style="font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.75rem;">
+            🌡️ Shed Microclimate, Ventilation & Air Quality Parameters
+          </h3>
+          <div class="kpi-grid" id="parameterKpiGrid">
+            <!-- Rendered dynamically by dashboard.js -->
+            <div class="kpi-card">
+              <div class="kpi-header"><span class="kpi-title">Air Temperature</span></div>
+              <div class="kpi-value-row"><span class="kpi-value">--</span><span class="kpi-unit">°C</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Predictive Intelligence & Explainable Risk Warnings Card -->
+        <div id="alerts-monitoring"></div>
+        <div class="card" id="aiInsightsCard" style="border-left: 4px solid var(--domain-poultry);">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">🤖 AI Predictive Intelligence &amp; Risk Detection</h3>
+              <span class="card-subtitle" id="aiModelSubtitle">Evaluating real-time flock microclimate against bioclimatic models</span>
+            </div>
+            <span class="kpi-badge badge-simulation" id="aiModelBadge">AI Initializing</span>
+          </div>
+          <div class="card-body" id="aiInsightsBody">
+            <div style="font-size: 0.85rem; color: var(--text-dim); padding: 0.5rem 0;">Awaiting telemetry readings to run inference...</div>
+          </div>
+        </div>
+
+        <!-- Timeseries Analytics & Weather Grid -->
+        <div class="dashboard-grid-2col">
+          <!-- Primary Chart -->
+          <div id="historical-trends"></div>
+          <div class="card">
+            <div class="card-header" style="flex-wrap: wrap; gap: 0.75rem;">
+              <div>
+                <h3 class="card-title">📈 Historical Shed Telemetry Trends</h3>
+                <span class="card-subtitle" id="chartCardSubtitle">Air Temperature (°C), Humidity (%), and Calculated THI</span>
+              </div>
+              <div class="chart-header-actions" style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <div class="time-range-group" id="chartRangeButtons">
+                  <button type="button" class="btn btn-xs time-range-btn" data-range="1h">1H</button>
+                  <button type="button" class="btn btn-xs time-range-btn active" data-range="24h">24H</button>
+                  <button type="button" class="btn btn-xs time-range-btn" data-range="7d">7D</button>
+                  <button type="button" class="btn btn-xs time-range-btn" data-range="30d">30D</button>
+                </div>
+                <span class="kpi-badge badge-hardware" id="chartStorageBadge">💾 MySQL History</span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="chart-container">
+                <div class="chart-empty-state" id="chartEmptyState">
+                  <div class="icon">📊</div>
+                  <p>Awaiting telemetry readings for this species.<br>Click "Simulate Shed Sensor" above to stream sample data.</p>
+                </div>
+                <canvas id="domainTimeSeriesChart"></canvas>
+              </div>
+              <p style="font-size: 0.7rem; color: var(--text-dim); margin-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.04); padding-top: 0.5rem;">
+                * Scientific Guard: Temperature and Relative Humidity are measured parameters. THI is derived via the NRC formula (<code class="mono">0.8*T + (RH/100)*(T - 14.4) + 46.4</code>) and plotted separately.
+              </p>
+            </div>
+          </div>
+
+          <!-- Outdoor Ambient Weather -->
+          <div id="weather-intelligence"></div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">🌤️ Outdoor Ambient Climate</h3>
+                <span class="card-subtitle">Regional weather affecting shed ventilation loads</span>
+              </div>
+              <span class="weather-condition-pill" id="weatherProviderName">mock_weather_service</span>
+            </div>
+            <div class="card-body weather-widget">
+              <div class="weather-header-row">
+                <div class="weather-temp-main">
+                  <span class="weather-temp-val" id="weatherTemp">--</span>
+                  <span class="weather-temp-unit">°C</span>
+                </div>
+                <span class="weather-condition-pill" id="weatherCondition">Clear</span>
+              </div>
+
+              <div class="weather-stats-list">
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Outdoor Humidity</span>
+                  <span class="weather-stat-value" id="weatherHumidity">--%</span>
+                </div>
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Precipitation</span>
+                  <span class="weather-stat-value" id="weatherRain">-- mm/h</span>
+                </div>
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Solar Radiation</span>
+                  <span class="weather-stat-value" id="weatherSolar">-- W/m²</span>
+                </div>
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Wind Velocity</span>
+                  <span class="weather-stat-value" id="weatherWind">-- m/s</span>
+                </div>
+              </div>
+
+              <!-- Thermodynamic Microclimate Differential -->
+              <div class="weather-diff-panel" id="weatherDifferentialPanel">
+                <div class="weather-diff-header">
+                  <span>Thermodynamic Gradient (Shed vs Ambient)</span>
+                  <span class="kpi-badge badge-hardware" id="weatherDiffBadge">Differential</span>
+                </div>
+                <div class="weather-diff-grid">
+                  <div class="weather-diff-card">
+                    <span class="weather-diff-label">Temp Gradient (ΔT)</span>
+                    <span class="weather-diff-val" id="weatherDiffTemp">-- °C</span>
+                  </div>
+                  <div class="weather-diff-card">
+                    <span class="weather-diff-label">Humidity Gradient (ΔRH)</span>
+                    <span class="weather-diff-val" id="weatherDiffRh">-- %</span>
+                  </div>
+                </div>
+                <div class="weather-diff-rec" id="weatherDiffAdvice">
+                  Awaiting concurrent shed and ambient meteorological data...
+                </div>
+              </div>
+
+              <div class="weather-notice" id="weatherNoticeText">
+                <b>Ventilation Insight:</b> High outdoor heat index drives heat stress in enclosed poultry houses. Natural and tunnel ventilation exhaust ammonia and maintain heat dissipation.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Biological Profile & Growth Stages Panel -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">🧬 Documented Biological Profile & Reference Envelopes</h3>
+              <span class="card-subtitle" id="speciesDatasetRef">ICAR-DPR / ICAR-CARI Reference Norms</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+              <!-- Left: Growth Stages -->
+              <div>
+                <h4 style="font-size: 0.85rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.6rem; text-transform: uppercase;">
+                  Biological Lifecycle Stages
+                </h4>
+                <div class="stages-timeline" id="growthStagesList">
+                  <div style="font-size: 0.8rem; color: var(--text-dim);">Loading growth stages...</div>
+                </div>
+              </div>
+
+              <!-- Right: Threshold Provenance Table -->
+              <div>
+                <h4 style="font-size: 0.85rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.6rem; text-transform: uppercase;">
+                  Documented Reference Thresholds
+                </h4>
+                <div class="table-responsive">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Parameter</th>
+                        <th>Unit</th>
+                        <th>Caution Envelope</th>
+                        <th>Critical Limits</th>
+                        <th>Source Citation</th>
+                      </tr>
+                    </thead>
+                    <tbody id="thresholdsTableBody">
+                      <tr><td colspan="5" style="text-align:center; color: var(--text-dim);">Loading thresholds...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Telemetry Simulator Modal -->
+  <div class="modal-overlay" id="simModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 class="modal-title">⚡ Simulate Poultry Shed Telemetry</h3>
+        <button class="modal-close" id="simModalClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.4;">
+          Inject calibrated synthetic sensor readings into <code class="mono">/api/v1/telemetry</code> for the selected poultry species.
+        </p>
+
+        <form id="simForm" onsubmit="return false;">
+          <div class="form-group">
+            <label class="form-label">Poultry Species</label>
+            <select class="select-input" id="simSpeciesSelect" style="width: 100%;">
+              <option value="broiler_chicken" selected>Broiler Chicken (Commercial Meat)</option>
+              <option value="layer_chicken">Layer Chicken (Commercial Table Egg)</option>
+              <option value="country_chicken_desi">Country Chicken (Desi Indigenous)</option>
+              <option value="turkey">Turkey (Meleagris gallopavo)</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-top: 0.75rem;">
+            <label class="form-label">Target Farm Unit</label>
+            <select class="select-input" id="simFarmUnitId" style="width: 100%;">
+              <option value="2">Unit #2: Pune Commercial Broiler Shed 1</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-top: 0.75rem;">
+            <label class="form-label">Simulation Scenario</label>
+            <select class="select-input" id="simScenario" style="width: 100%;">
+              <option value="normal" selected>Normal Operation (Optimal Envelopes)</option>
+              <option value="warning">Warning Scenario (Moderate Stress / Boundary)</option>
+              <option value="critical">Critical Scenario (Extreme Stress / Envelope Breach)</option>
+            </select>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="simModalCancel">Cancel</button>
+        <button class="btn btn-primary" id="simModalSubmit">Simulate & Post</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="/js/vendor/chart.umd.min.js"></script>
+  <script>
+    if (typeof Chart === "undefined") {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"><\\/script>');
+    }
+  </script>
+  <script src="/js/api.js"></script>
+  <script src="/js/charts.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

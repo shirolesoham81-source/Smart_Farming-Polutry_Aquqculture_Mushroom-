@@ -1,0 +1,106 @@
+{
+  "model_id": "aqua_fishpond_degradation",
+  "version": "1.0.0",
+  "domain": "aquaculture",
+  "species": "freshwater_fishpond_multispecies",
+  "dataset": "Zenodo Fishpond Multisensor Degradation 2153",
+  "train_samples": 1722,
+  "test_samples": 431,
+  "features": [
+    "temp_C",
+    "pH",
+    "do_mgL",
+    "turbidity_NTU",
+    "tds_mgL",
+    "ec_uScm",
+    "orp_mV"
+  ],
+  "feature_importances": {
+    "temp_C": 0.1224,
+    "pH": 0.1328,
+    "do_mgL": 0.0827,
+    "turbidity_NTU": 0.4086,
+    "tds_mgL": 0.0279,
+    "ec_uScm": 0.1062,
+    "orp_mV": 0.1194
+  },
+  "classes": [
+    "Normal",
+    "Caution",
+    "Warning",
+    "Severe"
+  ],
+  "metrics": {
+    "balanced_accuracy": 1.0,
+    "confusion_matrix": [
+      [
+        128,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        134,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        96,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        73
+      ]
+    ],
+    "classification_report": {
+      "Caution": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 134.0
+      },
+      "Normal": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 128.0
+      },
+      "Severe": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 73.0
+      },
+      "Warning": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 96.0
+      },
+      "accuracy": 1.0,
+      "macro avg": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 431.0
+      },
+      "weighted avg": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 431.0
+      }
+    }
+  },
+  "baseline_comparison": {
+    "dummy_stratified": {
+      "balanced_accuracy": 0.2767
+    }
+  }
+}

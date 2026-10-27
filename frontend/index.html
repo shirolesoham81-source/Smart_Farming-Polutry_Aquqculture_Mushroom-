@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Farm Monitor | Multi-Domain Agriculture IoT System</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Responsive Sidebar Navigation -->
+    <aside class="sidebar" id="appSidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon">🌱</div>
+        <div class="brand-text">
+          <h1>SmartFarm IoT</h1>
+          <span>Multi-Domain Monitor</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-title">Farming Domains</div>
+        <a href="/" class="nav-link active">
+          <span class="nav-icon">📊</span>
+          <span>Dashboard / Overview</span>
+        </a>
+        <a href="/aquaculture.html" class="nav-link">
+          <span class="nav-icon">🐟</span>
+          <span>Aquaculture</span>
+          <span class="nav-badge nav-badge-aqua">Pond</span>
+        </a>
+        <a href="/poultry.html" class="nav-link">
+          <span class="nav-icon">🐔</span>
+          <span>Poultry</span>
+          <span class="nav-badge nav-badge-poultry">Shed</span>
+        </a>
+        <a href="/mushroom.html" class="nav-link">
+          <span class="nav-icon">🍄</span>
+          <span>Mushroom Farming</span>
+          <span class="nav-badge nav-badge-mushroom">Room</span>
+        </a>
+
+        <div class="nav-section-title">Operations &amp; Views</div>
+        <a href="#historical-trends" class="nav-link">
+          <span class="nav-icon">📈</span>
+          <span>Historical Trends</span>
+        </a>
+        <a href="#alerts-monitoring" class="nav-link">
+          <span class="nav-icon">⚠️</span>
+          <span>Alerts and Monitoring</span>
+        </a>
+        <a href="#weather-intelligence" class="nav-link">
+          <span class="nav-icon">🌤️</span>
+          <span>Weather Intelligence</span>
+        </a>
+
+        <div class="nav-section-title">System &amp; API</div>
+        <a href="/docs" target="_blank" rel="noopener noreferrer" class="nav-link">
+          <span class="nav-icon">⚡</span>
+          <span>FastAPI Docs</span>
+        </a>
+        <a href="/api/v1/health" target="_blank" rel="noopener noreferrer" class="nav-link">
+          <span class="nav-icon">🩺</span>
+          <span>API Health</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="system-status-indicator">
+          <span class="status-dot" id="systemStatusDot"></span>
+          <span class="system-status-text" id="systemStatusText">Checking API...</span>
+        </div>
+        <div class="system-sub-info" id="dbSubInfo">MySQL 8.0: Verifying...</div>
+      </div>
+    </aside>
+
+    <!-- Main Viewport Area -->
+    <main class="main-wrapper">
+      <!-- Connection Failure Banner -->
+      <div class="connection-banner" id="connectionBanner">
+        <span id="connectionBannerMsg">Backend connection lost. Retrying...</span>
+        <button class="btn btn-secondary btn-sm" onclick="window.Dashboard.checkHealth()">Retry</button>
+      </div>
+
+      <!-- Top Header -->
+      <header class="top-header">
+        <div class="header-left">
+          <button class="menu-toggle" id="mobileMenuToggle" aria-label="Toggle Navigation">&#9776;</button>
+          <div class="page-title-group">
+            <h2>Multi-Domain Executive Overview</h2>
+            <div class="page-breadcrumb">
+              <span>SmartFarm</span> &bull; <span>System Dashboard</span> &bull; <span style="color: var(--color-primary-light);">Live</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <span id="dbHeaderBadge" class="kpi-badge badge-unavailable">Storage: Checking...</span>
+          <div class="clock-display" id="systemClock">--:--:--</div>
+          <button class="btn btn-primary btn-sm btn-open-sim">
+            <span>⚡ Simulate Telemetry</span>
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="window.Dashboard.refreshOverviewData(); window.Dashboard.refreshWeatherWidget();">
+            <span>&#8635; Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Content Body -->
+      <div class="content-body">
+        <!-- Overview Counters Bar -->
+        <div class="kpi-grid">
+          <div class="kpi-card" style="border-left: 3px solid var(--color-primary);">
+            <div class="kpi-header">
+              <span class="kpi-title">Farming Domains</span>
+              <span class="kpi-badge badge-hardware">System</span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="totalDomainsCount">3</span>
+              <span class="kpi-unit">Sectors</span>
+            </div>
+            <div class="kpi-footer">
+              <span>Aquaculture &bull; Poultry &bull; Mushroom</span>
+            </div>
+          </div>
+
+          <div class="kpi-card" style="border-left: 3px solid var(--domain-aqua);">
+            <div class="kpi-header">
+              <span class="kpi-title">Registered Species</span>
+              <span class="kpi-badge badge-hardware">Catalogued</span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="totalSpeciesCount">12</span>
+              <span class="kpi-unit">Species</span>
+            </div>
+            <div class="kpi-footer">
+              <span>4 per domain with documented envelopes</span>
+            </div>
+          </div>
+
+          <div class="kpi-card" style="border-left: 3px solid var(--domain-poultry);">
+            <div class="kpi-header">
+              <span class="kpi-title">Active Farm Units</span>
+              <span class="kpi-badge badge-hardware">Provisioned</span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="totalFarmUnitsCount">3</span>
+              <span class="kpi-unit">Units</span>
+            </div>
+            <div class="kpi-footer">
+              <span>Eluru Pond &bull; Pune Shed &bull; Solan Room</span>
+            </div>
+          </div>
+
+          <div class="kpi-card" style="border-left: 3px solid var(--source-sim);">
+            <div class="kpi-header">
+              <span class="kpi-title">Telemetry Readings</span>
+              <span class="kpi-badge badge-simulation">Records</span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="totalTelemetryCount">0</span>
+              <span class="kpi-unit">Readings</span>
+            </div>
+            <div class="kpi-footer">
+              <span>Simulated: <b id="simulatedReadingsCount" class="mono">0</b> &bull; Active Alerts: <b id="activeAlertsCount" class="mono">0</b></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Two-Column Layout: Active Farm Units & Weather Intelligence -->
+        <div class="dashboard-grid-2col">
+          <!-- Left Column: Active Units -->
+          <div class="card" id="alerts-monitoring">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">🏢 Monitored Farm Units &amp; Active Sites</h3>
+                <span class="card-subtitle">Operational enclosures, current crops, and latest sensor metrics</span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="kpi-grid" id="farmUnitsGrid" style="grid-template-columns: 1fr;">
+                <!-- Populated dynamically by dashboard.js -->
+                <div style="text-align: center; padding: 2rem; color: var(--text-dim);">Loading farm units...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Weather Intelligence -->
+          <div class="card" id="weather-intelligence">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">🌤️ Outdoor Weather Intelligence</h3>
+                <span class="card-subtitle">Local meteorological conditions for regional farm units</span>
+              </div>
+              <span class="weather-condition-pill" id="weatherProviderName">mock_weather_service</span>
+            </div>
+            <div class="card-body weather-widget">
+              <div class="weather-header-row">
+                <div class="weather-temp-main">
+                  <span class="weather-temp-val" id="weatherTemp">--</span>
+                  <span class="weather-temp-unit">°C</span>
+                </div>
+                <span class="weather-condition-pill" id="weatherCondition">Clear</span>
+              </div>
+
+              <div class="weather-stats-list">
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Relative Humidity</span>
+                  <span class="weather-stat-value" id="weatherHumidity">--%</span>
+                </div>
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Precipitation</span>
+                  <span class="weather-stat-value" id="weatherRain">-- mm/h</span>
+                </div>
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Solar Radiation</span>
+                  <span class="weather-stat-value" id="weatherSolar">-- W/m²</span>
+                </div>
+                <div class="weather-stat-item">
+                  <span class="weather-stat-label">Wind Velocity</span>
+                  <span class="weather-stat-value" id="weatherWind">-- m/s</span>
+                </div>
+              </div>
+
+              <div class="weather-notice">
+                <b>Notice:</b> Meteorological observations represent outdoor ambient climate. Indoor microclimates (poultry sheds, mushroom tunnels, fish ponds) are strictly maintained through dedicated sensor arrays.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Telemetry Readings Stream Table -->
+        <div class="card" id="historical-trends">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">📡 Real-Time Telemetry Feed</h3>
+              <span class="card-subtitle">Latest parameter readings received from IoT sensor devices and multi-species simulation</span>
+            </div>
+            <button class="btn btn-primary btn-sm btn-open-sim">+ Inject Telemetry</button>
+          </div>
+          <div class="card-body" style="padding: 0;">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Species</th>
+                    <th>Farm Unit</th>
+                    <th>Parameter</th>
+                    <th>Value</th>
+                    <th>Unit</th>
+                    <th>Source Type</th>
+                  </tr>
+                </thead>
+                <tbody id="recentTelemetryBody">
+                  <!-- Populated dynamically -->
+                  <tr>
+                    <td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-dim);">
+                      Connecting to telemetry feed...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Telemetry Simulator Modal -->
+  <div class="modal-overlay" id="simModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 class="modal-title">⚡ Sensor Telemetry Generator</h3>
+        <button class="modal-close" id="simModalClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.4;">
+          Inject synthetic IoT readings directly into the FastAPI <code class="mono">/api/v1/telemetry</code> endpoint.
+          Records will be explicitly flagged as <span class="kpi-badge badge-simulation">is_simulated = true</span>.
+        </p>
+
+        <form id="simForm" onsubmit="return false;">
+          <div class="form-group">
+            <label class="form-label">Target Species</label>
+            <select class="select-input" id="simSpeciesSelect" style="width: 100%;">
+              <optgroup label="Aquaculture">
+                <option value="tilapia">Tilapia (Oreochromis niloticus)</option>
+                <option value="rohu" selected>Rohu (Labeo rohita)</option>
+                <option value="catla">Catla (Gibelion catla)</option>
+                <option value="common_carp">Common Carp (Cyprinus carpio)</option>
+              </optgroup>
+              <optgroup label="Poultry">
+                <option value="broiler_chicken">Broiler Chicken (Gallus domesticus)</option>
+                <option value="layer_chicken">Layer Chicken (Commercial Egg)</option>
+                <option value="country_chicken_desi">Country Chicken (Desi Indigenous)</option>
+                <option value="turkey">Turkey (Meleagris gallopavo)</option>
+              </optgroup>
+              <optgroup label="Mushroom Farming">
+                <option value="oyster_mushroom">Oyster Mushroom (Pleurotus ostreatus)</option>
+                <option value="button_mushroom">Button Mushroom (Agaricus bisporus)</option>
+                <option value="milky_mushroom">Milky Mushroom (Calocybe indica)</option>
+                <option value="shiitake">Shiitake (Lentinula edodes)</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-top: 0.75rem;">
+            <label class="form-label">Destination Farm Unit</label>
+            <select class="select-input" id="simFarmUnitId" style="width: 100%;">
+              <option value="1">Unit #1: Eluru Demonstration Pond 1 (Aquaculture)</option>
+              <option value="2">Unit #2: Pune Commercial Broiler Shed 1 (Poultry)</option>
+              <option value="3">Unit #3: Solan Climate Grow Room 1 (Mushroom)</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-top: 0.75rem;">
+            <label class="form-label">Simulation Scenario</label>
+            <select class="select-input" id="simScenario" style="width: 100%;">
+              <option value="normal" selected>Normal Operation (Optimal Envelopes)</option>
+              <option value="warning">Warning Scenario (Moderate Stress / Boundary)</option>
+              <option value="critical">Critical Scenario (Extreme Stress / Envelope Breach)</option>
+            </select>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="simModalCancel">Cancel</button>
+        <button class="btn btn-primary" id="simModalSubmit">Simulate & Post</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="/js/vendor/chart.umd.min.js"></script>
+  <script>
+    if (typeof Chart === "undefined") {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"><\\/script>');
+    }
+  </script>
+  <script src="/js/api.js"></script>
+  <script src="/js/charts.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>
