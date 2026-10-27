@@ -99,7 +99,18 @@ def test_ingestion_auth_enforcement_when_required():
             json=payload,
             headers={"X-API-Key": settings.IOT_INGEST_API_KEY}
         )
-        assert res_valid.status_code == 201
+        try:
+            assert res_valid.status_code == 201
+        finally:
+            saved_id = res_valid.json().get("data", [{}])[0].get("id")
+            if saved_id:
+                from backend.app.core.database import get_engine
+                from sqlalchemy import text
+                engine = get_engine()
+                if engine is not None:
+                    with engine.connect() as conn:
+                        conn.execute(text("DELETE FROM telemetry_readings WHERE id = :id"), {"id": saved_id})
+                        conn.commit()
 
 
 def test_telemetry_physical_bounds_ph_level():
@@ -224,20 +235,32 @@ def test_telemetry_ingestion_idempotency():
         "recorded_at": fixed_ts
     }
 
-    # First submission
-    res1 = client.post("/api/v1/telemetry", json=payload)
-    assert res1.status_code == 201
-    rec1 = res1.json()["data"][0]
+    try:
+        # First submission
+        res1 = client.post("/api/v1/telemetry", json=payload)
+        assert res1.status_code == 201
+        rec1 = res1.json()["data"][0]
 
-    # Second submission with identical (farm_unit_id, parameter_id, recorded_at)
-    res2 = client.post("/api/v1/telemetry", json=payload)
-    assert res2.status_code == 201
-    rec2 = res2.json()["data"][0]
+        # Second submission with identical (farm_unit_id, parameter_id, recorded_at)
+        res2 = client.post("/api/v1/telemetry", json=payload)
+        assert res2.status_code == 201
+        rec2 = res2.json()["data"][0]
 
-    # Verify identical record returned (idempotency)
-    assert rec1["id"] == rec2["id"]
-    assert rec1["parameter_id"] == rec2["parameter_id"]
-    assert rec1["numeric_value"] == rec2["numeric_value"]
+        # Verify identical record returned (idempotency)
+        assert rec1["id"] == rec2["id"]
+        assert rec1["parameter_id"] == rec2["parameter_id"]
+        assert rec1["numeric_value"] == rec2["numeric_value"]
+    finally:
+        from backend.app.core.database import get_engine
+        from sqlalchemy import text
+        engine = get_engine()
+        if engine is not None and "rec1" in locals() and "id" in rec1:
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text("DELETE FROM telemetry_readings WHERE id = :id"), {"id": rec1["id"]})
+                    conn.commit()
+            except Exception:
+                pass
 
 
 def test_weather_cache_age_and_stale_flag():

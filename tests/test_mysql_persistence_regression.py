@@ -101,33 +101,41 @@ def test_real_mysql_persistence_and_restart_survival():
     record_id = saved[0].id
     db.close()
 
-    # 2. Query MySQL directly to prove persistence in database table
-    engine = get_engine()
-    with engine.connect() as conn:
-        result = conn.execute(
-            text("SELECT numeric_value, is_simulated FROM telemetry_readings WHERE id = :id"),
-            {"id": record_id}
-        ).fetchone()
-        assert result is not None
-        assert float(result[0]) == unique_val
-        assert bool(result[1]) is True
+    try:
+        # 2. Query MySQL directly to prove persistence in database table
+        engine = get_engine()
+        with engine.connect() as conn:
+            result = conn.execute(
+                text("SELECT numeric_value, is_simulated FROM telemetry_readings WHERE id = :id"),
+                {"id": record_id}
+            ).fetchone()
+            assert result is not None
+            assert float(result[0]) == unique_val
+            assert bool(result[1]) is True
 
-    # 3. Simulate Complete Server Restart by clearing in-memory ring-buffer
-    _IN_MEMORY_TELEMETRY.clear()
+        # 3. Simulate Complete Server Restart by clearing in-memory ring-buffer
+        _IN_MEMORY_TELEMETRY.clear()
 
-    # 4. Open fresh session and retrieve from MySQL
-    new_db = session_factory()
-    new_repo = TelemetryRepository(db=new_db)
+        # 4. Open fresh session and retrieve from MySQL
+        new_db = session_factory()
+        new_repo = TelemetryRepository(db=new_db)
 
-    latest = new_repo.get_latest(farm_unit_id=2, species_id="broiler_chicken")
-    matched = [r for r in latest if r.parameter_id == "ammonia_ppm"]
-    assert len(matched) > 0
-    assert float(matched[0].numeric_value) == unique_val
-    assert matched[0].is_simulated is True
+        latest = new_repo.get_latest(farm_unit_id=2, species_id="broiler_chicken")
+        matched = [r for r in latest if r.parameter_id == "ammonia_ppm"]
+        assert len(matched) > 0
+        assert float(matched[0].numeric_value) == unique_val
+        assert matched[0].is_simulated is True
 
-    history, total = new_repo.get_history(farm_unit_id=2, species_id="broiler_chicken", parameter_id="ammonia_ppm")
-    assert total > 0
-    assert any(h.id == record_id for h in history)
+        history, total = new_repo.get_history(farm_unit_id=2, species_id="broiler_chicken", parameter_id="ammonia_ppm")
+        assert total > 0
+        assert any(h.id == record_id for h in history)
 
-    new_db.close()
+        new_db.close()
+    finally:
+        # Strict isolated teardown: delete the test record created
+        engine = get_engine()
+        if engine is not None:
+            with engine.connect() as conn:
+                conn.execute(text("DELETE FROM telemetry_readings WHERE id = :id"), {"id": record_id})
+                conn.commit()
 
