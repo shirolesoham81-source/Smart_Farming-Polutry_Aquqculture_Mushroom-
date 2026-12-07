@@ -52,7 +52,7 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
             "water_temperature": {"base": 28.2, "noise_std": 0.5, "unit": "°C", "min": 20.0, "max": 34.0},
             "dissolved_oxygen": {"base": 6.2, "noise_std": 0.7, "unit": "mg/L", "min": 2.2, "max": 10.5},
             "ph_level": {"base": 7.8, "noise_std": 0.2, "unit": "pH", "min": 6.5, "max": 8.8},
-            "turbidity_secchi": {"base": 28.0, "noise_std": 3.0, "unit": "cm", "min": 15.0, "max": 50.0},
+            "turbidity_ntu": {"base": 18.0, "noise_std": 2.5, "unit": "NTU", "min": 5.0, "max": 45.0},
             "ammonia_mg_l": {"base": 0.018, "noise_std": 0.004, "unit": "mg/L", "min": 0.005, "max": 0.08},
         },
     },
@@ -65,7 +65,8 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
             "water_temperature": {"base": 28.5, "noise_std": 0.5, "unit": "°C", "min": 21.0, "max": 34.0},
             "dissolved_oxygen": {"base": 6.5, "noise_std": 0.6, "unit": "mg/L", "min": 3.0, "max": 11.0},
             "ph_level": {"base": 7.9, "noise_std": 0.2, "unit": "pH", "min": 6.8, "max": 8.9},
-            "turbidity_secchi": {"base": 30.0, "noise_std": 3.5, "unit": "cm", "min": 18.0, "max": 55.0},
+            "turbidity_ntu": {"base": 16.0, "noise_std": 2.0, "unit": "NTU", "min": 4.0, "max": 40.0},
+            "ammonia_mg_l": {"base": 0.015, "noise_std": 0.003, "unit": "mg/L", "min": 0.004, "max": 0.08},
         },
     },
     "common_carp": {
@@ -78,7 +79,7 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
             "dissolved_oxygen": {"base": 5.4, "noise_std": 0.6, "unit": "mg/L", "min": 2.0, "max": 9.0},
             "ph_level": {"base": 7.3, "noise_std": 0.2, "unit": "pH", "min": 6.2, "max": 8.4},
             "turbidity_ntu": {"base": 24.0, "noise_std": 4.0, "unit": "NTU", "min": 5.0, "max": 65.0},
-            "electrical_conductivity": {"base": 420.0, "noise_std": 25.0, "unit": "µS/cm", "min": 200.0, "max": 900.0},
+            "ammonia_mg_l": {"base": 0.030, "noise_std": 0.006, "unit": "mg/L", "min": 0.005, "max": 0.12},
         },
     },
 
@@ -94,9 +95,6 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
             "indoor_temperature": {"base": 22.5, "noise_std": 0.6, "unit": "°C", "min": 16.0, "max": 32.0},
             "relative_humidity": {"base": 62.0, "noise_std": 2.5, "unit": "%", "min": 40.0, "max": 82.0},
             "ammonia_ppm": {"base": 8.5, "noise_std": 1.2, "unit": "ppm", "min": 1.0, "max": 24.0},
-            "co2_ppm": {"base": 1250.0, "noise_std": 90.0, "unit": "ppm", "min": 450.0, "max": 3200.0},
-            "air_quality_index": {"base": 145.0, "noise_std": 12.0, "unit": "index", "min": 50.0, "max": 350.0},
-            "light_intensity": {"base": 18.0, "noise_std": 2.0, "unit": "lux", "min": 5.0, "max": 45.0},
         },
     },
     "layer_chicken": {
@@ -108,8 +106,6 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
             "indoor_temperature": {"base": 21.0, "noise_std": 0.5, "unit": "°C", "min": 15.0, "max": 29.0},
             "relative_humidity": {"base": 58.0, "noise_std": 2.0, "unit": "%", "min": 42.0, "max": 75.0},
             "ammonia_ppm": {"base": 11.2, "noise_std": 1.5, "unit": "ppm", "min": 3.0, "max": 22.0},
-            "light_intensity": {"base": 25.0, "noise_std": 3.0, "unit": "lux", "min": 10.0, "max": 40.0},
-            "air_quality_index": {"base": 160.0, "noise_std": 15.0, "unit": "index", "min": 60.0, "max": 320.0},
         },
     },
     "country_chicken_desi": {
@@ -120,7 +116,7 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
         "parameters": {
             "indoor_temperature": {"base": 25.0, "noise_std": 1.2, "unit": "°C", "min": 15.0, "max": 36.0},
             "relative_humidity": {"base": 55.0, "noise_std": 4.0, "unit": "%", "min": 35.0, "max": 80.0},
-            "air_quality_index": {"base": 85.0, "noise_std": 10.0, "unit": "index", "min": 30.0, "max": 200.0},
+            "ammonia_ppm": {"base": 6.5, "noise_std": 1.0, "unit": "ppm", "min": 1.0, "max": 18.0},
         },
     },
     "turkey": {
@@ -131,7 +127,7 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
         "parameters": {
             "indoor_temperature": {"base": 19.5, "noise_std": 0.7, "unit": "°C", "min": 14.0, "max": 28.0},
             "relative_humidity": {"base": 59.0, "noise_std": 3.0, "unit": "%", "min": 45.0, "max": 75.0},
-            "air_quality_index": {"base": 130.0, "noise_std": 15.0, "unit": "index", "min": 50.0, "max": 280.0},
+            "ammonia_ppm": {"base": 9.0, "noise_std": 1.2, "unit": "ppm", "min": 2.0, "max": 22.0},
         },
     },
 
@@ -146,10 +142,9 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
         "parameters": {
             "indoor_temperature": {"base": 20.5, "noise_std": 0.4, "unit": "°C", "min": 16.0, "max": 25.0},
             "relative_humidity": {"base": 88.5, "noise_std": 1.8, "unit": "%", "min": 78.0, "max": 96.0},
-            "substrate_temperature": {"base": 21.8, "noise_std": 0.3, "unit": "°C", "min": 18.0, "max": 26.0},
-            "substrate_moisture_index": {"base": 68.0, "noise_std": 1.5, "unit": "%", "min": 55.0, "max": 75.0},
+            "substrate_moisture_index": {"base": 72.0, "noise_std": 1.5, "unit": "index", "min": 55.0, "max": 85.0},
+            "air_quality_index": {"base": 35.0, "noise_std": 3.0, "unit": "index", "min": 15.0, "max": 75.0},
             "co2_ppm": {"base": 740.0, "noise_std": 45.0, "unit": "ppm", "min": 450.0, "max": 1400.0},
-            "air_quality_index": {"base": 95.0, "noise_std": 8.0, "unit": "index", "min": 40.0, "max": 220.0},
         },
     },
     "button_mushroom": {
@@ -160,7 +155,8 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
         "parameters": {
             "indoor_temperature": {"base": 16.5, "noise_std": 0.3, "unit": "°C", "min": 13.5, "max": 18.5},
             "relative_humidity": {"base": 87.0, "noise_std": 1.2, "unit": "%", "min": 80.0, "max": 94.0},
-            "substrate_temperature": {"base": 18.0, "noise_std": 0.3, "unit": "°C", "min": 15.0, "max": 21.0},
+            "substrate_moisture_index": {"base": 66.0, "noise_std": 1.2, "unit": "index", "min": 55.0, "max": 78.0},
+            "air_quality_index": {"base": 32.0, "noise_std": 3.0, "unit": "index", "min": 15.0, "max": 70.0},
             "co2_ppm": {"base": 980.0, "noise_std": 60.0, "unit": "ppm", "min": 600.0, "max": 1600.0},
         },
     },
@@ -172,7 +168,9 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
         "parameters": {
             "indoor_temperature": {"base": 31.5, "noise_std": 0.6, "unit": "°C", "min": 26.0, "max": 36.0},
             "relative_humidity": {"base": 82.5, "noise_std": 1.5, "unit": "%", "min": 75.0, "max": 90.0},
-            "substrate_temperature": {"base": 30.5, "noise_std": 0.4, "unit": "°C", "min": 26.0, "max": 34.0},
+            "substrate_moisture_index": {"base": 64.0, "noise_std": 1.5, "unit": "index", "min": 52.0, "max": 76.0},
+            "air_quality_index": {"base": 36.0, "noise_std": 3.5, "unit": "index", "min": 18.0, "max": 75.0},
+            "co2_ppm": {"base": 1100.0, "noise_std": 70.0, "unit": "ppm", "min": 700.0, "max": 1800.0},
         },
     },
     "shiitake": {
@@ -183,7 +181,8 @@ SPECIES_SIMULATION_PROFILES: Dict[str, Dict[str, Any]] = {
         "parameters": {
             "indoor_temperature": {"base": 18.0, "noise_std": 0.4, "unit": "°C", "min": 14.0, "max": 22.0},
             "relative_humidity": {"base": 84.0, "noise_std": 1.5, "unit": "%", "min": 75.0, "max": 92.0},
-            "substrate_temperature": {"base": 19.0, "noise_std": 0.3, "unit": "°C", "min": 15.0, "max": 22.0},
+            "substrate_moisture_index": {"base": 62.0, "noise_std": 1.2, "unit": "index", "min": 50.0, "max": 74.0},
+            "air_quality_index": {"base": 34.0, "noise_std": 3.0, "unit": "index", "min": 15.0, "max": 70.0},
             "co2_ppm": {"base": 820.0, "noise_std": 50.0, "unit": "ppm", "min": 500.0, "max": 1300.0},
         },
     },

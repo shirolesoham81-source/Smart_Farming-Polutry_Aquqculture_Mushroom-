@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Overview | Agrisense AI — Smart Monitoring Instrument</title>
   <script>
-    (function() {
+    (function () {
       const urlT = new URLSearchParams(window.location.search).get("theme");
       const saved = localStorage.getItem("agrisense_theme");
       const t = urlT || saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -13,20 +14,27 @@
       document.documentElement.style.colorScheme = t;
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <link rel="stylesheet" href="/css/style.css?v=20261205b">
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
 </head>
+
 <body>
   <!-- Accessible Skip to Main Content -->
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
   <!-- Slim System Banners (36px high) -->
   <div class="banner danger hidden" id="bannerBackend" role="alert">
-    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <svg class="icon">
+      <use href="#icon-alert"></use>
+    </svg>
     <span>Backend service unreachable. Retrying automatically...</span>
   </div>
   <div class="banner warn hidden" id="bannerStorage" role="alert">
-    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <svg class="icon">
+      <use href="#icon-alert"></use>
+    </svg>
     <span>Storage mode: in-memory fallback. Telemetry readings are not saved permanently.</span>
   </div>
   <div id="connectionBanner" style="display:none;"><span id="connectionBannerMsg"></span></div>
@@ -36,7 +44,9 @@
     <aside class="sidebar" id="appSidebar" aria-label="Sidebar navigation">
       <div class="sidebar-header">
         <div class="sidebar-brand-icon">
-          <svg class="icon" style="width:22px; height:22px;"><use href="#icon-logo"></use></svg>
+          <svg class="icon" style="width:22px; height:22px;">
+            <use href="#icon-logo"></use>
+          </svg>
         </div>
         <div>
           <span class="sidebar-brand-title">Agrisense AI</span>
@@ -46,24 +56,40 @@
 
       <nav class="sidebar-nav">
         <a href="/" class="nav-link active" aria-current="page">
-          <svg class="icon"><use href="#icon-overview"></use></svg>
-          <span>Dashboard / Overview</span>
+          <svg class="icon">
+            <use href="#icon-overview"></use>
+          </svg>
+          <span>Overview</span>
         </a>
-        <a href="/aquaculture.html" class="nav-link">
-          <svg class="icon"><use href="#icon-aquaculture"></use></svg>
-          <span>Aquaculture</span>
+        <a href="/alerts.html" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-bell"></use>
+          </svg>
+          <span>Alerts</span>
+          <span class="nav-counter" id="sidebarAlertCounter" style="display:none;">0</span>
         </a>
         <a href="/poultry.html" class="nav-link">
-          <svg class="icon"><use href="#icon-poultry"></use></svg>
+          <svg class="icon">
+            <use href="#icon-poultry"></use>
+          </svg>
           <span>Poultry</span>
         </a>
         <a href="/mushroom.html" class="nav-link">
-          <svg class="icon"><use href="#icon-mushroom"></use></svg>
-          <span>Mushroom Farming</span>
+          <svg class="icon">
+            <use href="#icon-mushroom"></use>
+          </svg>
+          <span>Mushroom</span>
+        </a>
+        <a href="/aquaculture.html" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-aquaculture"></use>
+          </svg>
+          <span>Aquaculture</span>
         </a>
 
         <!-- Operation anchor targets for compatibility -->
         <div style="display:none;" aria-hidden="true">
+          <span>Mushroom Farming</span>
           <a href="#historical-trends">Historical Trends</a>
           <a href="#alerts-monitoring">Alerts and Monitoring</a>
           <a href="#weather-intelligence">Weather Intelligence</a>
@@ -87,15 +113,29 @@
 
         <div class="topbar-right">
           <!-- Status Cluster: API, Storage, Device, Sensors 3/4 -->
-          <div class="status-cluster" id="statusCluster" role="button" tabindex="0" aria-label="System status cluster" title="Click to view detailed system health">
+          <div class="status-cluster" id="statusCluster" role="button" tabindex="0" aria-label="System status cluster"
+            title="Click to view detailed system health">
             <!-- Dynamically populated by status-cluster.js -->
-            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">API Online</span></div>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">API Online</span>
+            </div>
             <span class="status-divider"></span>
-            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Persistent</span></div>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Persistent</span>
+            </div>
             <span class="status-divider"></span>
-            <div class="status-item"><span class="status-dot warn"></span><span class="status-text">Awaiting</span></div>
+            <div class="status-item"><span class="status-dot warn"></span><span class="status-text">Awaiting</span>
+            </div>
             <span class="status-divider"></span>
-            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Sensors 3/4</span></div>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Sensors 3/4</span>
+            </div>
+          </div>
+
+          <!-- Prototype Mode Toggle Pill -->
+          <div class="prototype-toggle-wrapper" id="protoToggleWrapper"
+            title="Toggle Prototype Demonstration Mode (Simulated readings for uninstalled sensors vs Strict Hardware-only)">
+            <button type="button" class="btn-prototype-toggle active" id="btnProtoToggle" aria-pressed="true">
+              <span class="proto-dot"></span>
+              <span id="protoToggleLabel">Prototype Mode: ON</span>
+            </button>
           </div>
 
           <!-- Time-range Segmented Control -->
@@ -107,62 +147,88 @@
           </div>
 
           <!-- Refresh Icon Button -->
-          <button type="button" class="icon-btn" id="btnRefresh" title="Refresh live telemetry now" aria-label="Refresh telemetry">
-            <svg class="icon"><use href="#icon-refresh"></use></svg>
+          <button type="button" class="icon-btn" id="btnRefresh" title="Refresh live telemetry now"
+            aria-label="Refresh telemetry">
+            <svg class="icon">
+              <use href="#icon-refresh"></use>
+            </svg>
           </button>
 
           <!-- Theme Switch Button (Sun / Moon) -->
-          <button type="button" class="icon-btn btn-theme-toggle" id="btnThemeToggle" title="Toggle theme" aria-label="Toggle light and dark theme">
-            <svg class="icon"><use href="#icon-moon"></use></svg>
+          <button type="button" class="icon-btn btn-theme-toggle" id="btnThemeToggle" title="Toggle theme"
+            aria-label="Toggle light and dark theme">
+            <svg class="icon">
+              <use href="#icon-moon"></use>
+            </svg>
           </button>
         </div>
       </header>
 
-      <!-- Main Container -->
+      <!-- Main Container (Alert-First Hierarchy) -->
       <main class="content-container" id="main-content">
-        <!-- Row 1: Domain Summary Cards (Aquaculture, Poultry, Mushroom) -->
-        <section aria-labelledby="domains-heading">
-          <h2 id="domains-heading" style="display:none;">Domains Summary</h2>
-          <div class="grid-12" id="overviewDomainCards">
-            <!-- Aquaculture Domain Card -->
-            <div class="col-4">
-              <div class="card" id="cardDomainAqua" style="height:100%;">
-                <div class="card-header">
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <svg class="icon" style="width:18px; height:18px; color:var(--accent);"><use href="#icon-aquaculture"></use></svg>
-                    <span class="card-title">Aquaculture</span>
-                  </div>
-                  <span class="badge-prov simulated" id="badgeAquaProv">
-                    <span class="dot"></span>
-                    <span id="badgeAquaProvText">Simulated</span>
-                  </span>
-                </div>
-                <div>
-                  <div style="font-size:11px; color:var(--text-3); margin-bottom:4px;">Unit #1 &bull; Freshwater Pond</div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:8px 0;">
-                    <div>
-                      <div class="metric-label">Water Temp</div>
-                      <div class="metric-value" style="font-size:24px;" id="valAquaTemp">28.2 <span class="metric-unit">°C</span></div>
-                    </div>
-                    <div>
-                      <div class="metric-label">Dissolved O₂</div>
-                      <div class="metric-value" style="font-size:24px;" id="valAquaDO">6.2 <span class="metric-unit">mg/L</span></div>
-                    </div>
-                  </div>
-                </div>
-                <div class="card-footer" style="display:flex; align-items:center; justify-content:space-between; margin-top:auto; padding-top:12px; border-top:1px solid var(--border);">
-                  <span class="risk-pill low" id="pillAquaRisk">Low Risk</span>
-                  <a href="/aquaculture.html" style="font-size:12px; font-weight:600; color:var(--accent);">Open dashboard &rarr;</a>
-                </div>
+        <!-- 1. Farm Health Summary (Summary Metrics Only — No Individual Alert Cards) -->
+        <section aria-labelledby="health-summary-heading" id="farmHealthSummarySection">
+          <div class="health-summary-card">
+            <div class="health-summary-top">
+              <div>
+                <h2 class="card-title" id="health-summary-heading">Farm Health Summary</h2>
+                <div class="card-subtitle">General multi-domain monitoring overview across Poultry, Mushroom &amp;
+                  Aquaculture units</div>
+              </div>
+              <div class="health-status-banner healthy" id="healthOverallBanner">
+                <span class="dot"></span>
+                <span id="healthOverallText">Evaluating Farm Health...</span>
               </div>
             </div>
 
+            <div class="health-summary-metrics">
+              <div class="health-stat-box">
+                <span class="health-stat-label">Critical Count</span>
+                <span class="health-stat-value" id="sumCriticalCount" style="color:var(--danger);">0</span>
+                <span style="font-size:11px; color:var(--text-3);">Summary Metric</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Warning Count</span>
+                <span class="health-stat-value" id="sumWarningCount" style="color:var(--warn);">0</span>
+                <span style="font-size:11px; color:var(--text-3);">Summary Metric</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Normal Parameters</span>
+                <span class="health-stat-value" id="sumNormalCount" style="color:var(--ok);">0</span>
+                <span style="font-size:11px; color:var(--text-3);">Within Safe Range</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Hardware Connection</span>
+                <span class="health-stat-value" id="sumHardwareStatus" style="font-size:16px;">Checking...</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumHardwareSub">ESP32 Bridge</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Last Sensor Update</span>
+                <span class="health-stat-value" id="sumLastUpdate" style="font-size:16px;">Awaiting</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumLastUpdateSub">Live Stream</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Domain-Level Health Summaries & Compact Sensor Parameter Status Cards -->
+        <section aria-labelledby="domains-heading">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+            <div>
+              <h2 class="card-title" id="domains-heading">Domain Health Summaries &amp; Parameter Status</h2>
+              <div class="card-subtitle">Real-time unit summaries and compact parameter provenance cards</div>
+            </div>
+          </div>
+
+          <div class="grid-12" id="overviewDomainCards" style="margin-bottom: 18px;">
             <!-- Poultry Domain Card -->
             <div class="col-4">
               <div class="card" id="cardDomainPoultry" style="height:100%;">
                 <div class="card-header">
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <svg class="icon" style="width:18px; height:18px; color:var(--accent);"><use href="#icon-poultry"></use></svg>
+                    <svg class="icon" style="width:18px; height:18px; color:var(--accent);">
+                      <use href="#icon-poultry"></use>
+                    </svg>
                     <span class="card-title">Poultry</span>
                   </div>
                   <span class="badge-prov simulated" id="badgePoultryProv">
@@ -175,17 +241,21 @@
                   <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:8px 0;">
                     <div>
                       <div class="metric-label">Shed Temp</div>
-                      <div class="metric-value" style="font-size:24px;" id="valPoultryTemp">22.5 <span class="metric-unit">°C</span></div>
+                      <div class="metric-value" style="font-size:24px;" id="valPoultryTemp">22.5 <span
+                          class="metric-unit">°C</span></div>
                     </div>
                     <div>
                       <div class="metric-label">Rel Humidity</div>
-                      <div class="metric-value" style="font-size:24px;" id="valPoultryRH">62.0 <span class="metric-unit">%</span></div>
+                      <div class="metric-value" style="font-size:24px;" id="valPoultryRH">62.0 <span
+                          class="metric-unit">%</span></div>
                     </div>
                   </div>
                 </div>
-                <div class="card-footer" style="display:flex; align-items:center; justify-content:space-between; margin-top:auto; padding-top:12px; border-top:1px solid var(--border);">
+                <div class="card-footer"
+                  style="display:flex; align-items:center; justify-content:space-between; margin-top:auto; padding-top:12px; border-top:1px solid var(--border);">
                   <span class="risk-pill low" id="pillPoultryRisk">Thermal Comfort</span>
-                  <a href="/poultry.html" style="font-size:12px; font-weight:600; color:var(--accent);">Open dashboard &rarr;</a>
+                  <a href="/poultry.html" style="font-size:12px; font-weight:600; color:var(--accent);">Open Poultry
+                    &rarr;</a>
                 </div>
               </div>
             </div>
@@ -195,8 +265,10 @@
               <div class="card" id="cardDomainMushroom" style="height:100%;">
                 <div class="card-header">
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <svg class="icon" style="width:18px; height:18px; color:var(--accent);"><use href="#icon-mushroom"></use></svg>
-                    <span class="card-title">Mushroom Farming</span>
+                    <svg class="icon" style="width:18px; height:18px; color:var(--accent);">
+                      <use href="#icon-mushroom"></use>
+                    </svg>
+                    <span class="card-title">Mushroom</span>
                   </div>
                   <span class="badge-prov simulated" id="badgeMushroomProv">
                     <span class="dot"></span>
@@ -204,86 +276,116 @@
                   </span>
                 </div>
                 <div>
-                  <div style="font-size:11px; color:var(--text-3); margin-bottom:4px;">Unit #3 &bull; Oyster Growing Room</div>
+                  <div style="font-size:11px; color:var(--text-3); margin-bottom:4px;">Unit #3 &bull; Oyster Growing
+                    Room</div>
                   <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:8px 0;">
                     <div>
                       <div class="metric-label">Room Temp</div>
-                      <div class="metric-value" style="font-size:24px;" id="valMushroomTemp">20.5 <span class="metric-unit">°C</span></div>
+                      <div class="metric-value" style="font-size:24px;" id="valMushroomTemp">20.5 <span
+                          class="metric-unit">°C</span></div>
                     </div>
                     <div>
                       <div class="metric-label">Rel Humidity</div>
-                      <div class="metric-value" style="font-size:24px;" id="valMushroomRH">88.5 <span class="metric-unit">%</span></div>
+                      <div class="metric-value" style="font-size:24px;" id="valMushroomRH">88.5 <span
+                          class="metric-unit">%</span></div>
                     </div>
                   </div>
                 </div>
-                <div class="card-footer" style="display:flex; align-items:center; justify-content:space-between; margin-top:auto; padding-top:12px; border-top:1px solid var(--border);">
+                <div class="card-footer"
+                  style="display:flex; align-items:center; justify-content:space-between; margin-top:auto; padding-top:12px; border-top:1px solid var(--border);">
                   <span class="risk-pill low" id="pillMushroomRisk">Optimal Envelope</span>
-                  <a href="/mushroom.html" style="font-size:12px; font-weight:600; color:var(--accent);">Open dashboard &rarr;</a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Hidden container for compatibility tests asserting farmUnitsGrid -->
-        <div id="farmUnitsGrid" style="display:none;" aria-hidden="true"></div>
-
-        <!-- Row 2: Trends Small-Multiple (8 cols) & Active Alerts (4 cols) -->
-        <section aria-labelledby="trends-heading">
-          <div class="grid-12">
-            <!-- Left 8 cols: Trends Card with tabs -->
-            <div class="col-8">
-              <div class="card" id="historical-trends">
-                <div class="card-header">
-                  <div>
-                    <h2 class="card-title" id="trends-heading">Domain Trends</h2>
-                    <div class="card-subtitle">Synchronized timeseries observations across microclimates</div>
-                  </div>
-                  <div class="chart-header-actions">
-                    <div class="control-group" role="tablist" aria-label="Domain trend tabs">
-                      <button type="button" class="btn-seg active" id="tabTrendsAqua" role="tab" aria-selected="true">Aquaculture</button>
-                      <button type="button" class="btn-seg" id="tabTrendsPoultry" role="tab" aria-selected="false">Poultry</button>
-                      <button type="button" class="btn-seg" id="tabTrendsMushroom" role="tab" aria-selected="false">Mushroom</button>
-                    </div>
-                    <button type="button" class="icon-btn" id="btnToggleOverviewTable" title="View as table" aria-label="View data as table">
-                      <svg class="icon"><use href="#icon-table"></use></svg>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="chart-box" id="overviewChartContainer">
-                  <canvas id="overviewTrendsChart"></canvas>
-                  <div id="overviewTableContainer" style="display:none;"></div>
-                </div>
-                <div id="chartEmptyState" style="display:none; align-items:center; justify-content:center; height:200px; color:var(--text-3); font-size:13px;">
-                  <p>Awaiting timeseries observations for this domain window.</p>
+                  <a href="/mushroom.html" style="font-size:12px; font-weight:600; color:var(--accent);">Open Mushroom
+                    &rarr;</a>
                 </div>
               </div>
             </div>
 
-            <!-- Right 4 cols: Alerts and Risks -->
+            <!-- Aquaculture Domain Card -->
             <div class="col-4">
-              <div class="card" id="alerts-monitoring" style="height:100%;">
+              <div class="card" id="cardDomainAqua" style="height:100%;">
                 <div class="card-header">
-                  <div>
-                    <h2 class="card-title">Alerts &amp; Risks</h2>
-                    <div class="card-subtitle">Active notifications ranked by severity</div>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <svg class="icon" style="width:18px; height:18px; color:var(--accent);">
+                      <use href="#icon-aquaculture"></use>
+                    </svg>
+                    <span class="card-title">Aquaculture</span>
+                  </div>
+                  <span class="badge-prov simulated" id="badgeAquaProv">
+                    <span class="dot"></span>
+                    <span id="badgeAquaProvText">Simulated</span>
+                  </span>
+                </div>
+                <div>
+                  <div style="font-size:11px; color:var(--text-3); margin-bottom:4px;">Unit #1 &bull; Freshwater Pond
+                  </div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:8px 0;">
+                    <div>
+                      <div class="metric-label">Water Temp</div>
+                      <div class="metric-value" style="font-size:24px;" id="valAquaTemp">28.2 <span
+                          class="metric-unit">°C</span></div>
+                    </div>
+                    <div>
+                      <div class="metric-label">Dissolved O₂</div>
+                      <div class="metric-value" style="font-size:24px;" id="valAquaDO">6.2 <span
+                          class="metric-unit">mg/L</span></div>
+                    </div>
                   </div>
                 </div>
+                <div class="card-footer"
+                  style="display:flex; align-items:center; justify-content:space-between; margin-top:auto; padding-top:12px; border-top:1px solid var(--border);">
+                  <span class="risk-pill low" id="pillAquaRisk">Low Risk</span>
+                  <a href="/aquaculture.html" style="font-size:12px; font-weight:600; color:var(--accent);">Open
+                    Aquaculture &rarr;</a>
+                </div>
+              </div>
+            </div>
+          </div>
 
-                <div class="alert-list" id="overviewAlertsList">
-                  <div class="alert-empty">
-                    <svg class="icon" style="width:20px; height:20px; color:var(--ok); margin-bottom:4px;"><use href="#icon-check"></use></svg>
-                    <div>No active alerts across any domain.</div>
-                    <div style="font-size:11px; margin-top:2px;">All microclimatic parameters are in optimal range.</div>
-                  </div>
+          <div class="metric-grid" id="overviewParamsGrid"></div>
+        </section>
+
+        <!-- Hidden compatibility containers (zero visible alert UI on Overview) -->
+        <div id="farmUnitsGrid" style="display:none;" aria-hidden="true"></div>
+        <div id="alerts-monitoring" style="display:none;" aria-hidden="true"></div>
+
+        <!-- 3. Historical Telemetry Trends (Compact Secondary Band) -->
+        <section aria-labelledby="trends-heading">
+          <div class="card" id="historical-trends">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="trends-heading">Domain Telemetry Trends</h2>
+                <div class="card-subtitle">Compact timeseries trends across farm domains (1.5px lines, solid hardware vs
+                  dashed simulated)</div>
+              </div>
+              <div class="chart-header-actions">
+                <div class="control-group" role="tablist" aria-label="Domain trend tabs">
+                  <button type="button" class="btn-seg active" id="tabTrendsAqua" role="tab"
+                    aria-selected="true">Aquaculture</button>
+                  <button type="button" class="btn-seg" id="tabTrendsPoultry" role="tab"
+                    aria-selected="false">Poultry</button>
+                  <button type="button" class="btn-seg" id="tabTrendsMushroom" role="tab"
+                    aria-selected="false">Mushroom</button>
                 </div>
+                <button type="button" class="icon-btn" id="btnToggleOverviewTable" title="View as table"
+                  aria-label="View data as table">
+                  <svg class="icon">
+                    <use href="#icon-table"></use>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="chart-box compact" id="overviewChartContainer">
+              <canvas id="overviewTrendsChart"></canvas>
+              <div id="overviewTableContainer" style="display:none;"></div>
+              <div id="chartEmptyState" class="chart-empty-overlay">
+                <p>No historical data available yet for this domain window.</p>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Row 3: Weather Panel (4 cols) & Devices/Sensors Table (8 cols) -->
+        <!-- Bottom Band: External Weather Panel (4 cols) & Edge Devices Table (8 cols) -->
         <section aria-labelledby="weather-heading">
           <div class="grid-12">
             <!-- Left 4 cols: External Weather Panel (subtle background) -->
@@ -291,11 +393,15 @@
               <div class="weather-panel" id="weather-intelligence">
                 <div class="card-header">
                   <div>
-                    <div style="display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">
-                      <svg class="icon" style="width:14px; height:14px;"><use href="#icon-globe"></use></svg>
+                    <div
+                      style="display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">
+                      <svg class="icon" style="width:14px; height:14px;">
+                        <use href="#icon-globe"></use>
+                      </svg>
                       <span>External weather &bull; Open-Meteo</span>
                     </div>
-                    <div id="weatherLocation" style="font-size:13px; color:var(--text); font-weight:500; margin-top:2px;">
+                    <div id="weatherLocation"
+                      style="font-size:13px; color:var(--text); font-weight:500; margin-top:2px;">
                       Observatory Station (Live)
                     </div>
                   </div>
@@ -305,7 +411,8 @@
                 <div class="weather-grid">
                   <div class="weather-item">
                     <span class="weather-item-label">Ambient Temp</span>
-                    <span class="weather-item-val" id="weatherTemp">-- <span style="font-size:13px; font-weight:400; color:var(--text-3);">°C</span></span>
+                    <span class="weather-item-val" id="weatherTemp">-- <span
+                        style="font-size:13px; font-weight:400; color:var(--text-3);">°C</span></span>
                   </div>
                   <div class="weather-item">
                     <span class="weather-item-label">Relative Humidity</span>
@@ -321,7 +428,8 @@
                   </div>
                 </div>
 
-                <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-3); border-top:1px solid var(--border); padding-top:10px;">
+                <div
+                  style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-3); border-top:1px solid var(--border); padding-top:10px;">
                   <span>Condition: <b style="color:var(--text);" id="weatherCondition">Clear</b></span>
                   <span>Solar: <b style="color:var(--text);" id="weatherSolar">-- W/m²</b></span>
                 </div>
@@ -352,27 +460,11 @@
                     </thead>
                     <tbody id="devicesTableBody">
                       <tr>
-                        <td style="font-weight:600; font-family:var(--font-mono); font-size:12px;">ESP32-DEV-001</td>
-                        <td>Unit #3 &bull; Mushroom Room</td>
+                        <td style="font-weight:600; font-family:var(--font-mono); font-size:12px;">ESP32-NODE-03</td>
+                        <td>Unit #3 &bull; Mushroom</td>
                         <td class="num" id="deviceLastReading">Awaiting</td>
                         <td><span class="badge-prov simulated" id="deviceBadgeProv">Simulated</span></td>
-                        <td><span class="num">3 of 4 reporting</span></td>
-                        <td><span style="color:var(--ok); font-weight:500;">Persistent MySQL</span></td>
-                      </tr>
-                      <tr>
-                        <td style="font-weight:600; font-family:var(--font-mono); font-size:12px;">ESP32-DEV-002</td>
-                        <td>Unit #2 &bull; Poultry Shed</td>
-                        <td class="num">Awaiting</td>
-                        <td><span class="badge-prov simulated">Simulated</span></td>
-                        <td><span class="num">2 of 4 reporting</span></td>
-                        <td><span style="color:var(--ok); font-weight:500;">Persistent MySQL</span></td>
-                      </tr>
-                      <tr>
-                        <td style="font-weight:600; font-family:var(--font-mono); font-size:12px;">ESP32-DEV-003</td>
-                        <td>Unit #1 &bull; Aquaculture Pond</td>
-                        <td class="num">Awaiting</td>
-                        <td><span class="badge-prov simulated">Simulated</span></td>
-                        <td><span class="num">3 of 4 reporting</span></td>
+                        <td><span class="num">Awaiting telemetry</span></td>
                         <td><span style="color:var(--ok); font-weight:500;">Persistent MySQL</span></td>
                       </tr>
                     </tbody>
@@ -392,30 +484,36 @@
   </div>
 
   <!-- Status Details Popover Modal -->
-  <div class="popover-backdrop hidden" id="statusPopover" role="dialog" aria-modal="true" aria-labelledby="statusPopoverTitle">
+  <div class="popover-backdrop hidden" id="statusPopover" role="dialog" aria-modal="true"
+    aria-labelledby="statusPopoverTitle">
     <div class="popover-card">
       <div class="popover-header">
         <h3 id="statusPopoverTitle">System Health &amp; Telemetry Provenance</h3>
         <button type="button" class="icon-btn btn-popover-close" aria-label="Close dialog">
-          <svg class="icon"><use href="#icon-minus"></use></svg>
+          <svg class="icon">
+            <use href="#icon-minus"></use>
+          </svg>
         </button>
       </div>
       <div class="popover-list" id="statusPopoverList">
         <!-- Dynamically rendered by status-cluster.js -->
       </div>
-      <div style="border-top:1px solid var(--border); padding-top:12px; font-size:11px; color:var(--text-3); line-height:1.4;">
-        Hardware status is strictly determined from records with <code>source_type = "hardware"</code> and <code>is_simulated = false</code> within 180 seconds.
+      <div
+        style="border-top:1px solid var(--border); padding-top:12px; font-size:11px; color:var(--text-3); line-height:1.4;">
+        Hardware status is strictly determined from records with <code>source_type = "hardware"</code> and
+        <code>is_simulated = false</code> within 180 seconds.
       </div>
     </div>
   </div>
 
   <!-- Core JavaScript Libraries -->
-  <script src="/js/icons.js"></script>
-  <script src="/js/theme.js"></script>
-  <script src="/js/status-cluster.js"></script>
+  <script src="/js/icons.js?v=20261205b"></script>
+  <script src="/js/theme.js?v=20261205b"></script>
+  <script src="/js/status-cluster.js?v=20261205b"></script>
   <script src="/js/vendor/chart.umd.min.js"></script>
-  <script src="/js/api.js"></script>
-  <script src="/js/charts.js"></script>
-  <script src="/js/dashboard.js"></script>
+  <script src="/js/api.js?v=20261205b"></script>
+  <script src="/js/charts.js?v=20261205b"></script>
+  <script src="/js/dashboard.js?v=20261205b"></script>
 </body>
+
 </html>

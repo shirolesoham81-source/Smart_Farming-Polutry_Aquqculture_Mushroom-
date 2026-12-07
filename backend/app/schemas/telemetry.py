@@ -194,7 +194,7 @@ class TelemetryRecordResponse(BaseModel):
 
 class LatestTelemetryItem(BaseModel):
     parameter_id: str
-    numeric_value: float
+    numeric_value: Optional[float] = None
     unit: str
     recorded_at: datetime
     source_type: str
@@ -202,6 +202,12 @@ class LatestTelemetryItem(BaseModel):
     data_quality: str
     farm_unit_id: int
     species_id: str
+    is_stale: bool = False
+    is_unavailable: bool = False
+    is_proxy: bool = False
+    proxy_label: Optional[str] = None
+    sensor_note: Optional[str] = None
+    connection_status: Optional[str] = None
 
 
 class LatestTelemetryResponse(BaseModel):

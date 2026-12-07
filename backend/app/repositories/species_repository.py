@@ -11,10 +11,41 @@ from backend.app.schemas.species import (
     SpeciesSummary, SpeciesDetailResponse, GrowthStageResponse, ThresholdResponse
 )
 
-# Verified, authoritative seed registry compiled in Phase 1
+# Standardized parameter definitions per domain (MANDATORY ARCHITECTURAL CONTRACT)
+DOMAIN_STANDARDIZED_PARAMETERS: Dict[str, List[str]] = {
+    "aquaculture": [
+        "water_temperature",
+        "dissolved_oxygen",
+        "ph_level",
+        "turbidity_ntu",
+        "ammonia_mg_l",
+    ],
+    "poultry": [
+        "indoor_temperature",
+        "relative_humidity",
+        "ammonia_ppm",
+    ],
+    "mushroom": [
+        "indoor_temperature",
+        "relative_humidity",
+        "substrate_moisture_index",
+        "air_quality_index",
+        "co2_ppm",
+    ],
+}
+
+
+def get_domain_standardized_parameters(domain_code: str) -> List[str]:
+    """Returns the immutable list of standard parameters for a given farming domain."""
+    return list(DOMAIN_STANDARDIZED_PARAMETERS.get(domain_code.lower().strip(), []))
+
+
+# Verified, authoritative seed registry compiled in Phase 1 and updated in Phase 5
 STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
     # --------------------------------------------------------------------------
     # AQUACULTURE (Domain ID: 1, Code: 'aquaculture')
+    # All 4 species share the exact 5 standardized parameters:
+    # water_temperature, dissolved_oxygen, ph_level, turbidity_ntu, ammonia_mg_l
     # --------------------------------------------------------------------------
     "tilapia": {
         "id": "tilapia",
@@ -27,7 +58,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "FAO Fact Sheet; Validated by Universidad de Cordoba Colombia 2024 Dataset",
         "data_availability_status": "Genuine Species Observations (4,383 rows)",
         "verified_dataset_ref": "Mushroom_dataset/aqua_dataset/archive (1)/Data_Model_IoTMLCQ_2024.xlsx",
-        "available_parameters": ["water_temperature", "dissolved_oxygen", "ph_level", "turbidity_ntu", "ammonia_mg_l"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["aquaculture"],
         "growth_stages": [
             {
                 "stage_code": "fry_nursery",
@@ -61,9 +92,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 3.5, "critical_low": 1.5, "warning_high": None, "critical_high": None, "provenance_source": "FAO Tilapia Factsheet"},
-            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 22.0, "critical_low": 18.0, "warning_high": 32.0, "critical_high": 36.0, "provenance_source": "FAO Tilapia Factsheet"},
-            {"parameter_id": "ph_level", "unit": "pH", "warning_low": 6.5, "critical_low": 5.5, "warning_high": 8.5, "critical_high": 9.5, "provenance_source": "FAO Guidelines"},
+            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 22.0, "critical_low": 18.0, "warning_high": 32.0, "critical_high": 36.0, "provenance_source": "FAO Cultured Aquatic Species Fact Sheet"},
+            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 4.0, "critical_low": 2.0, "warning_high": None, "critical_high": None, "provenance_source": "FAO Tilapia Factsheet & Univ de Cordoba 2024"},
+            {"parameter_id": "ph_level", "unit": "pH", "warning_low": 6.5, "critical_low": 5.5, "warning_high": 8.5, "critical_high": 9.5, "provenance_source": "FAO Tilapia Fact Sheet"},
+            {"parameter_id": "turbidity_ntu", "unit": "NTU", "warning_low": None, "critical_low": None, "warning_high": 30.0, "critical_high": 50.0, "provenance_source": "FAO & Boyd (1998) Water Quality Standards"},
+            {"parameter_id": "ammonia_mg_l", "unit": "mg/L", "warning_low": None, "critical_low": None, "warning_high": 0.05, "critical_high": 0.20, "provenance_source": "FAO Tilapia Standards (Unionized NH3 basis)"},
         ],
     },
     "rohu": {
@@ -77,7 +110,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-CIFA Standards; Validated by FWI Farm Data India (13,567 observations)",
         "data_availability_status": "Genuine Species Observations (13,567 rows)",
         "verified_dataset_ref": "Mushroom_dataset/aqua_dataset/fwi-farm-data-india-main/data/water_quality.csv",
-        "available_parameters": ["water_temperature", "dissolved_oxygen", "ph_level", "turbidity_secchi", "ammonia_mg_l", "alkalinity_mg_l"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["aquaculture"],
         "growth_stages": [
             {
                 "stage_code": "fingerling_rearing",
@@ -111,9 +144,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 4.0, "critical_low": 2.5, "warning_high": None, "critical_high": None, "provenance_source": "ICAR-CIFA & FWI India"},
-            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 20.0, "critical_low": 16.0, "warning_high": 32.0, "critical_high": 35.0, "provenance_source": "ICAR-CIFA Standards"},
-            {"parameter_id": "ph_level", "unit": "pH", "warning_low": 6.8, "critical_low": 6.0, "warning_high": 8.5, "critical_high": 9.5, "provenance_source": "ICAR-CIFA Standards"},
+            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 22.0, "critical_low": 18.0, "warning_high": 32.0, "critical_high": 35.0, "provenance_source": "ICAR-CIFA Standards"},
+            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 4.5, "critical_low": 3.0, "warning_high": None, "critical_high": None, "provenance_source": "ICAR-CIFA Standards & FWI India"},
+            {"parameter_id": "ph_level", "unit": "pH", "warning_low": 6.8, "critical_low": 6.2, "warning_high": 8.5, "critical_high": 9.2, "provenance_source": "ICAR-CIFA Standards"},
+            {"parameter_id": "turbidity_ntu", "unit": "NTU", "warning_low": None, "critical_low": None, "warning_high": 25.0, "critical_high": 45.0, "provenance_source": "ICAR-CIFA Freshwater Aquaculture Manual"},
+            {"parameter_id": "ammonia_mg_l", "unit": "mg/L", "warning_low": None, "critical_low": None, "warning_high": 0.02, "critical_high": 0.10, "provenance_source": "ICAR-CIFA Carp Standards (Unionized NH3 basis)"},
         ],
     },
     "catla": {
@@ -127,7 +162,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-CIFA Standards; Validated by FWI Farm Data India",
         "data_availability_status": "Genuine Species Observations (Joint polyculture records)",
         "verified_dataset_ref": "Mushroom_dataset/aqua_dataset/fwi-farm-data-india-main/data/water_quality.csv",
-        "available_parameters": ["water_temperature", "dissolved_oxygen", "ph_level", "turbidity_secchi", "plankton_count"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["aquaculture"],
         "growth_stages": [
             {
                 "stage_code": "fingerling_rearing",
@@ -161,8 +196,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 4.5, "critical_low": 3.0, "warning_high": None, "critical_high": None, "provenance_source": "ICAR-CIFA Standards"},
-            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 22.0, "critical_low": 18.0, "warning_high": 33.0, "critical_high": 36.0, "provenance_source": "ICAR-CIFA Standards"},
+            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 24.0, "critical_low": 20.0, "warning_high": 32.0, "critical_high": 35.0, "provenance_source": "ICAR-CIFA Standards"},
+            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 5.0, "critical_low": 3.5, "warning_high": None, "critical_high": None, "provenance_source": "ICAR-CIFA Standards (Surface Feeder High DO Demand)"},
+            {"parameter_id": "ph_level", "unit": "pH", "warning_low": 7.0, "critical_low": 6.5, "warning_high": 8.5, "critical_high": 9.2, "provenance_source": "ICAR-CIFA Standards"},
+            {"parameter_id": "turbidity_ntu", "unit": "NTU", "warning_low": None, "critical_low": None, "warning_high": 25.0, "critical_high": 40.0, "provenance_source": "ICAR-CIFA Surface Plankton Feeder Standards"},
+            {"parameter_id": "ammonia_mg_l", "unit": "mg/L", "warning_low": None, "critical_low": None, "warning_high": 0.02, "critical_high": 0.10, "provenance_source": "ICAR-CIFA Standards (Unionized NH3 basis)"},
         ],
     },
     "common_carp": {
@@ -176,7 +214,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "FAO Species Profile; Freshwater Fishpond Multisensor Dataset (Zenodo 19210095)",
         "data_availability_status": "Broader Fish Class / Reference Norms",
         "verified_dataset_ref": "Mushroom_dataset/aqua_dataset/fishpond_dataset_multiclass_2153.csv",
-        "available_parameters": ["water_temperature", "dissolved_oxygen", "ph_level", "turbidity_ntu", "electrical_conductivity", "orp"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["aquaculture"],
         "growth_stages": [
             {
                 "stage_code": "grow_out",
@@ -195,8 +233,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             }
         ],
         "thresholds": [
-            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 3.5, "critical_low": 2.0, "warning_high": None, "critical_high": None, "provenance_source": "FAO Species Fact Sheet"},
-            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 15.0, "critical_low": 10.0, "warning_high": 30.0, "critical_high": 34.0, "provenance_source": "FAO Species Fact Sheet"},
+            {"parameter_id": "water_temperature", "unit": "°C", "warning_low": 18.0, "critical_low": 12.0, "warning_high": 28.0, "critical_high": 32.0, "provenance_source": "FAO Species Catalogue (Benthic Feeder)"},
+            {"parameter_id": "dissolved_oxygen", "unit": "mg/L", "warning_low": 4.0, "critical_low": 2.0, "warning_high": None, "critical_high": None, "provenance_source": "FAO Common Carp Standards"},
+            {"parameter_id": "ph_level", "unit": "pH", "warning_low": 6.8, "critical_low": 6.0, "warning_high": 8.2, "critical_high": 9.0, "provenance_source": "FAO Standards"},
+            {"parameter_id": "turbidity_ntu", "unit": "NTU", "warning_low": None, "critical_low": None, "warning_high": 35.0, "critical_high": 60.0, "provenance_source": "FAO (Benthic Foraging Tolerance)"},
+            {"parameter_id": "ammonia_mg_l", "unit": "mg/L", "warning_low": None, "critical_low": None, "warning_high": 0.05, "critical_high": 0.15, "provenance_source": "FAO Fisheries Technical Paper (Unionized NH3 basis)"},
         ],
     },
 
@@ -214,7 +255,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR Directorate of Poultry Research; Validated by Mendeley Broiler Dataset m9nsjhtsph/1",
         "data_availability_status": "Genuine Species Observations (1,920 hourly logs)",
         "verified_dataset_ref": "Datasets/Polutry_dataset/Environmental Monitoring Dataset for Broiler Chickens...xlsx",
-        "available_parameters": ["indoor_temperature", "relative_humidity", "ammonia_ppm", "co2_ppm", "light_intensity", "air_quality_index"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["poultry"],
         "growth_stages": [
             {
                 "stage_code": "brooding_starter",
@@ -263,8 +304,8 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 16.0, "critical_low": 12.0, "warning_high": 26.0, "critical_high": 32.0, "provenance_source": "Cobb 500 & Mendeley m9nsjhtsph"},
-            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 45.0, "critical_low": 35.0, "warning_high": 70.0, "critical_high": 85.0, "provenance_source": "Mendeley m9nsjhtsph"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 18.0, "critical_low": 14.0, "warning_high": 26.0, "critical_high": 32.0, "provenance_source": "Cobb 500 Broiler Management Guide"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 50.0, "critical_low": 40.0, "warning_high": 70.0, "critical_high": 80.0, "provenance_source": "Cobb 500 & ICAR-DPR Standards"},
             {"parameter_id": "ammonia_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 15.0, "critical_high": 25.0, "provenance_source": "ICAR-DPR Standards"},
         ],
     },
@@ -279,7 +320,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "Hy-Line Management Guides & ICAR DPR; Validated by Commercial Layer Egg Production Dataset",
         "data_availability_status": "Genuine Species Observations (481 flock records)",
         "verified_dataset_ref": "Datasets/Polutry_dataset/archive (2).zip -> Egg_Production.csv",
-        "available_parameters": ["indoor_temperature", "relative_humidity", "ammonia_ppm", "light_intensity", "noise_level", "egg_production_count"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["poultry"],
         "growth_stages": [
             {
                 "stage_code": "pullet_rearing",
@@ -313,9 +354,9 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 16.0, "critical_low": 10.0, "warning_high": 27.0, "critical_high": 33.0, "provenance_source": "Hy-Line Management Guide"},
-            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 45.0, "critical_low": 35.0, "warning_high": 68.0, "critical_high": 80.0, "provenance_source": "Hy-Line Management Guide"},
-            {"parameter_id": "ammonia_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 15.0, "critical_high": 25.0, "provenance_source": "ICAR-DPR Standards"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 18.0, "critical_low": 14.0, "warning_high": 25.0, "critical_high": 30.0, "provenance_source": "Hy-Line International & ICAR-DPR Guidelines"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 45.0, "critical_low": 35.0, "warning_high": 65.0, "critical_high": 75.0, "provenance_source": "Hy-Line Management Guide"},
+            {"parameter_id": "ammonia_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 15.0, "critical_high": 25.0, "provenance_source": "ICAR-DPR Layer Housing Guidelines"},
         ],
     },
     "country_chicken_desi": {
@@ -329,7 +370,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-DPR Indigenous Germplasm Standards (pdonpoultry.org); Reference norms",
         "data_availability_status": "Published Reference Norms Only",
         "verified_dataset_ref": None,
-        "available_parameters": ["indoor_temperature", "relative_humidity", "air_quality_index"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["poultry"],
         "growth_stages": [
             {
                 "stage_code": "growing_foraging",
@@ -348,7 +389,9 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             }
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 12.0, "critical_low": 5.0, "warning_high": 35.0, "critical_high": 40.0, "provenance_source": "ICAR-DPR Standards"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 16.0, "critical_low": 12.0, "warning_high": 32.0, "critical_high": 36.0, "provenance_source": "ICAR-DPR Indigenous Chicken Standards"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 40.0, "critical_low": 30.0, "warning_high": 75.0, "critical_high": 85.0, "provenance_source": "ICAR-DPR Rural Poultry Guidelines"},
+            {"parameter_id": "ammonia_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 10.0, "critical_high": 20.0, "provenance_source": "ICAR-DPR Standards (Semi-Open Shed)"},
         ],
     },
     "turkey": {
@@ -362,7 +405,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-CARI Central Avian Research Institute Standards; Reference norms",
         "data_availability_status": "Published Reference Norms Only",
         "verified_dataset_ref": None,
-        "available_parameters": ["indoor_temperature", "relative_humidity", "air_quality_index"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["poultry"],
         "growth_stages": [
             {
                 "stage_code": "poults_brooding",
@@ -396,7 +439,9 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 14.0, "critical_low": 8.0, "warning_high": 27.0, "critical_high": 33.0, "provenance_source": "ICAR-CARI Standards"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 16.0, "critical_low": 12.0, "warning_high": 24.0, "critical_high": 28.0, "provenance_source": "ICAR-CARI Technical Bulletins (High Body Mass)"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 45.0, "critical_low": 35.0, "warning_high": 65.0, "critical_high": 75.0, "provenance_source": "ICAR-CARI Turkey Housing Norms"},
+            {"parameter_id": "ammonia_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 15.0, "critical_high": 25.0, "provenance_source": "ICAR-CARI Standards"},
         ],
     },
 
@@ -414,7 +459,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-DMR Solan Standards; Validated by Mendeley Dataset hf55tkx489/1 and Elsevier ATECH 2024",
         "data_availability_status": "Genuine Species Observations (2 full cultivation cycles)",
         "verified_dataset_ref": "Mushroom_dataset/Annotated Oyster Mushroom Images/Sensor Data.rar",
-        "available_parameters": ["indoor_temperature", "relative_humidity", "substrate_temperature", "substrate_moisture_index", "co2_ppm", "air_quality_index"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["mushroom"],
         "growth_stages": [
             {
                 "stage_code": "spawn_run",
@@ -448,9 +493,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 16.0, "critical_low": 12.0, "warning_high": 24.0, "critical_high": 28.0, "provenance_source": "Mendeley hf55tkx489 / Elsevier ATECH 2024"},
-            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 82.0, "critical_low": 75.0, "warning_high": 98.0, "critical_high": 100.0, "provenance_source": "ICAR-DMR & Elsevier ATECH 2024"},
-            {"parameter_id": "co2_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 900.0, "critical_high": 1500.0, "provenance_source": "ICAR-DMR Solan Standards"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 18.0, "critical_low": 14.0, "warning_high": 26.0, "critical_high": 30.0, "provenance_source": "ICAR-DMR Solan / Elsevier ATECH 2024"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 80.0, "critical_low": 70.0, "warning_high": 95.0, "critical_high": 99.0, "provenance_source": "ICAR-DMR Standards"},
+            {"parameter_id": "substrate_moisture_index", "unit": "index", "warning_low": 60.0, "critical_low": 50.0, "warning_high": 80.0, "critical_high": 88.0, "provenance_source": "ICAR-DMR (Substrate Moisture Index)"},
+            {"parameter_id": "air_quality_index", "unit": "index", "warning_low": None, "critical_low": None, "warning_high": 50.0, "critical_high": 80.0, "provenance_source": "Agrisense MQ-135 Gas Index Baseline"},
+            {"parameter_id": "co2_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 900.0, "critical_high": 1500.0, "provenance_source": "ICAR-DMR Standards (<800-1000 ppm during fruiting)"},
         ],
     },
     "button_mushroom": {
@@ -464,7 +511,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-DMR Directorate of Mushroom Research Package of Practices; Reference norms",
         "data_availability_status": "Published Reference Norms Only",
         "verified_dataset_ref": None,
-        "available_parameters": ["indoor_temperature", "relative_humidity", "substrate_temperature", "co2_ppm"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["mushroom"],
         "growth_stages": [
             {
                 "stage_code": "spawn_run",
@@ -498,8 +545,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             },
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 13.0, "critical_low": 10.0, "warning_high": 19.0, "critical_high": 23.0, "provenance_source": "ICAR-DMR Solan Standards"},
-            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 82.0, "critical_low": 75.0, "warning_high": 95.0, "critical_high": 98.0, "provenance_source": "ICAR-DMR Solan Standards"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 14.0, "critical_low": 10.0, "warning_high": 20.0, "critical_high": 24.0, "provenance_source": "ICAR-DMR Solan Guidelines (Cool-Season Species)"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 82.0, "critical_low": 75.0, "warning_high": 92.0, "critical_high": 98.0, "provenance_source": "ICAR-DMR Cropping Specifications"},
+            {"parameter_id": "substrate_moisture_index", "unit": "index", "warning_low": 62.0, "critical_low": 55.0, "warning_high": 72.0, "critical_high": 78.0, "provenance_source": "ICAR-DMR Compost Standards"},
+            {"parameter_id": "air_quality_index", "unit": "index", "warning_low": None, "critical_low": None, "warning_high": 50.0, "critical_high": 80.0, "provenance_source": "Agrisense MQ-135 Gas Index Baseline"},
+            {"parameter_id": "co2_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 1000.0, "critical_high": 1800.0, "provenance_source": "ICAR-DMR Standards (Cropping Phase Venting)"},
         ],
     },
     "milky_mushroom": {
@@ -513,7 +563,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-DMR & TNAU Cultivation Guides; Reference norms",
         "data_availability_status": "Published Reference Norms Only",
         "verified_dataset_ref": None,
-        "available_parameters": ["indoor_temperature", "relative_humidity", "substrate_temperature"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["mushroom"],
         "growth_stages": [
             {
                 "stage_code": "fruiting",
@@ -532,7 +582,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             }
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 26.0, "critical_low": 22.0, "warning_high": 36.0, "critical_high": 39.0, "provenance_source": "TNAU / ICAR-DMR Standards"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 28.0, "critical_low": 24.0, "warning_high": 35.0, "critical_high": 38.0, "provenance_source": "TNAU & ICAR-DMR Tropical Mushroom Package"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 78.0, "critical_low": 70.0, "warning_high": 88.0, "critical_high": 95.0, "provenance_source": "TNAU / ICAR-DMR Standards"},
+            {"parameter_id": "substrate_moisture_index", "unit": "index", "warning_low": 58.0, "critical_low": 50.0, "warning_high": 70.0, "critical_high": 78.0, "provenance_source": "ICAR-DMR Casing Norms"},
+            {"parameter_id": "air_quality_index", "unit": "index", "warning_low": None, "critical_low": None, "warning_high": 55.0, "critical_high": 85.0, "provenance_source": "Agrisense MQ-135 Gas Index Baseline"},
+            {"parameter_id": "co2_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 1200.0, "critical_high": 2000.0, "provenance_source": "TNAU Package of Practices (Tropical Fruiting)"},
         ],
     },
     "shiitake": {
@@ -546,7 +600,7 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
         "provenance_note": "ICAR-DMR Hardwood Substrate Technical Bulletins; Reference norms",
         "data_availability_status": "Published Reference Norms Only",
         "verified_dataset_ref": None,
-        "available_parameters": ["indoor_temperature", "relative_humidity", "substrate_temperature", "co2_ppm"],
+        "available_parameters": DOMAIN_STANDARDIZED_PARAMETERS["mushroom"],
         "growth_stages": [
             {
                 "stage_code": "fruiting",
@@ -565,7 +619,11 @@ STATIC_SPECIES_REGISTRY: Dict[str, Dict[str, Any]] = {
             }
         ],
         "thresholds": [
-            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 13.0, "critical_low": 10.0, "warning_high": 22.0, "critical_high": 26.0, "provenance_source": "ICAR-DMR Standards"},
+            {"parameter_id": "indoor_temperature", "unit": "°C", "warning_low": 16.0, "critical_low": 12.0, "warning_high": 22.0, "critical_high": 26.0, "provenance_source": "ICAR-DMR Hardwood Block Manual"},
+            {"parameter_id": "relative_humidity", "unit": "%", "warning_low": 80.0, "critical_low": 70.0, "warning_high": 90.0, "critical_high": 95.0, "provenance_source": "ICAR-DMR Fruiting Standards"},
+            {"parameter_id": "substrate_moisture_index", "unit": "index", "warning_low": 55.0, "critical_low": 48.0, "warning_high": 68.0, "critical_high": 75.0, "provenance_source": "Hardwood Substrate Standards"},
+            {"parameter_id": "air_quality_index", "unit": "index", "warning_low": None, "critical_low": None, "warning_high": 50.0, "critical_high": 80.0, "provenance_source": "Agrisense MQ-135 Gas Index Baseline"},
+            {"parameter_id": "co2_ppm", "unit": "ppm", "warning_low": None, "critical_low": None, "warning_high": 1000.0, "critical_high": 1600.0, "provenance_source": "Commercial Hardwood Fruiting Guidelines"},
         ],
     },
 }
@@ -634,7 +692,20 @@ class SpeciesRepository:
                 if record:
                     d_code = record.domain.code if record.domain else None
                     stages = [GrowthStageResponse.model_validate(st) for st in record.growth_stages]
-                    thresh = [ThresholdResponse.model_validate(t) for t in record.thresholds]
+                    # Deduplicate thresholds by parameter_id, prioritizing latest standardized rows (highest id)
+                    thresh_map = {}
+                    for t in record.thresholds:
+                        if t.parameter_id not in thresh_map or t.id > thresh_map[t.parameter_id].id:
+                            thresh_map[t.parameter_id] = t
+                    std_order = DOMAIN_STANDARDIZED_PARAMETERS.get(d_code, [])
+                    ordered_thresh = []
+                    for pid in std_order:
+                        if pid in thresh_map:
+                            ordered_thresh.append(ThresholdResponse.model_validate(thresh_map[pid]))
+                    for pid, t in thresh_map.items():
+                        if pid not in std_order:
+                            ordered_thresh.append(ThresholdResponse.model_validate(t))
+                    thresh = ordered_thresh
                     static_info = STATIC_SPECIES_REGISTRY.get(clean_id, {})
                     return SpeciesDetailResponse(
                         id=record.id,
@@ -646,7 +717,7 @@ class SpeciesRepository:
                         is_core_species=record.is_core_species,
                         provenance_note=record.provenance_note,
                         growth_stages=stages,
-                        available_parameters=static_info.get("available_parameters", []),
+                        available_parameters=static_info.get("available_parameters") or DOMAIN_STANDARDIZED_PARAMETERS.get(d_code, []),
                         thresholds=thresh,
                         data_availability_status=static_info.get("data_availability_status"),
                         verified_dataset_ref=static_info.get("verified_dataset_ref"),
@@ -672,7 +743,7 @@ class SpeciesRepository:
             is_core_species=data["is_core_species"],
             provenance_note=data["provenance_note"],
             growth_stages=stages,
-            available_parameters=data.get("available_parameters", []),
+            available_parameters=data.get("available_parameters") or DOMAIN_STANDARDIZED_PARAMETERS.get(data.get("domain_code"), []),
             thresholds=thresholds,
             data_availability_status=data.get("data_availability_status"),
             verified_dataset_ref=data.get("verified_dataset_ref"),

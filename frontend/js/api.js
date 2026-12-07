@@ -280,19 +280,146 @@ class FarmAPIClient {
     return res.data;
   }
 
+  /**
+   * Retrieve real-time physical ESP32 hardware bridge connectivity status
+   * GET /api/v1/telemetry/hardware-status
+   */
+  async getHardwareStatus() {
+    const res = await this._request("/telemetry/hardware-status");
+    return res.data;
+  }
+
+  // ============================================================================
+  // Smart Alerts & Intelligence Endpoints
+  // ============================================================================
+
+  /**
+   * Retrieve filtered alerts list
+   * GET /api/v1/alerts
+   */
+  async getAlerts(options = {}) {
+    const params = new URLSearchParams();
+    if (options.domain) params.append("domain", options.domain);
+    if (options.speciesId) params.append("species_id", options.speciesId);
+    if (options.severity) params.append("severity", options.severity);
+    if (options.status) params.append("status", options.status);
+    if (options.isSimulated !== undefined && options.isSimulated !== null) {
+      params.append("is_simulated", options.isSimulated.toString());
+    }
+    if (options.search) params.append("search", options.search);
+    if (options.limit) params.append("limit", options.limit.toString());
+    if (options.offset) params.append("offset", options.offset.toString());
+    const qs = params.toString();
+    const res = await this._request(`/alerts${qs ? `?${qs}` : ""}`);
+    return res.data || { total: 0, alerts: [], summary: {} };
+  }
+
+  /**
+   * Retrieve real-time summary counts across all alerts
+   * GET /api/v1/alerts/summary
+   */
+  async getAlertsSummary() {
+    const res = await this._request("/alerts/summary");
+    return res.data || {};
+  }
+
+  /**
+   * Retrieve details for a single alert
+   * GET /api/v1/alerts/{id}
+   */
+  async getAlertById(alertId) {
+    const res = await this._request(`/alerts/${alertId}`);
+    return res.data;
+  }
+
+  /**
+   * Acknowledge an active alert
+   * POST /api/v1/alerts/{id}/acknowledge
+   */
+  async acknowledgeAlert(alertId, actor = "Farm Operator") {
+    const res = await this._request(`/alerts/${alertId}/acknowledge`, {
+      method: "POST",
+      body: JSON.stringify({ actor }),
+    });
+    return res.data;
+  }
+
+  /**
+   * Resolve an alert
+   * POST /api/v1/alerts/{id}/resolve
+   */
+  async resolveAlert(alertId, actor = "Farm Operator") {
+    const res = await this._request(`/alerts/${alertId}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ actor }),
+    });
+    return res.data;
+  }
+
+  /**
+   * Seed demonstration alerts for presentation
+   * POST /api/v1/alerts/seed-demo
+   */
+  async seedDemoAlerts() {
+    const res = await this._request("/alerts/seed-demo", {
+      method: "POST",
+    });
+    return res.data;
+  }
+
+  // ============================================================================
+  // Prototype Demonstration Mode Endpoints
+  // ============================================================================
+
+  /**
+   * Get current prototype demonstration mode state
+   * GET /api/v1/prototype-mode
+   */
+  async getPrototypeMode() {
+    const res = await this._request("/prototype-mode");
+    return res.data || { enabled: true };
+  }
+
+  /**
+   * Set prototype demonstration mode state
+   * POST /api/v1/prototype-mode/toggle
+   */
+  async togglePrototypeMode(enabled) {
+    const res = await this._request("/prototype-mode/toggle", {
+      method: "POST",
+      body: JSON.stringify({ enabled: Boolean(enabled) }),
+    });
+    return res.data;
+  }
+
   // ============================================================================
   // Formatting and UI Utilities
   // ============================================================================
+
+  /**
+   * Parse ISO timestamps safely as UTC when timezone suffix is omitted by MySQL serialization.
+   */
+  parseUtcDate(isoTimestamp) {
+    if (!isoTimestamp) return null;
+    if (isoTimestamp instanceof Date) return isoTimestamp;
+    let s = String(isoTimestamp).trim();
+    if (s.includes(" ") && !s.includes("T")) s = s.replace(" ", "T");
+    if (s.includes("T") && !/(Z|[+-]\d{2}:\d{2}|[+-]\d{4})$/i.test(s)) {
+      s += "Z";
+    }
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
 
   /**
    * Format human-readable relative time (e.g. 'Just now', '12s ago', '5m ago')
    */
   formatRelativeTime(isoTimestamp) {
     if (!isoTimestamp) return "No data";
-    const then = new Date(isoTimestamp);
-    if (isNaN(then.getTime())) return "Invalid date";
+    const then = this.parseUtcDate(isoTimestamp);
+    if (!then) return "Invalid date";
     const now = new Date();
-    const diffSec = Math.floor((now.getTime() - then.getTime()) / 1000);
+    const diffSec = Math.max(0, Math.floor((now.getTime() - then.getTime()) / 1000));
 
     if (diffSec < 5) return "Just now";
     if (diffSec < 60) return `${diffSec}s ago`;
@@ -319,12 +446,16 @@ class FarmAPIClient {
    */
   getSourceBadgeClass(sourceTypeOrItem) {
     if (typeof sourceTypeOrItem === "object" && sourceTypeOrItem !== null) {
+      if (sourceTypeOrItem.is_unavailable) return "badge-unavailable";
+      if (sourceTypeOrItem.is_proxy || (sourceTypeOrItem.source_type || "").toLowerCase() === "ambient_proxy") return "badge-proxy";
       if (sourceTypeOrItem.is_simulated) return "badge-simulation";
       sourceTypeOrItem = sourceTypeOrItem.source_type;
     }
     switch ((sourceTypeOrItem || "").toLowerCase()) {
       case "hardware":
         return "badge-hardware";
+      case "ambient_proxy":
+        return "badge-proxy";
       case "simulation":
         return "badge-simulation";
       case "dataset_import":
@@ -343,20 +474,27 @@ class FarmAPIClient {
   getSourceLabel(itemOrSource) {
     if (!itemOrSource) return "Recorded";
     if (typeof itemOrSource === "object" && itemOrSource !== null) {
+      if (itemOrSource.is_unavailable) {
+        return itemOrSource.connection_status === "NOT CONNECTED" ? "NOT CONNECTED" : "Unavailable";
+      }
+      if (itemOrSource.is_proxy || (itemOrSource.source_type || "").toLowerCase() === "ambient_proxy") {
+        return itemOrSource.proxy_label || "Ambient Temperature Proxy";
+      }
       if (itemOrSource.is_simulated) {
-        return "Simulation";
+        return "Prototype Data (Simulated)";
       }
       const src = (itemOrSource.source_type || "").toLowerCase().trim();
-      if (src === "hardware") return "Hardware";
-      if (src === "simulation") return "Simulation";
+      if (src === "hardware") return itemOrSource.is_stale ? "Stale Hardware" : "Hardware Live";
+      if (src === "simulation") return "Prototype Data (Simulated)";
       if (src === "dataset_import") return "Dataset Import";
       if (src === "manual") return "Manual Entry";
       if (src === "calculated") return "Derived / Calculated";
       return "Recorded";
     }
     const src = (itemOrSource || "").toLowerCase().trim();
-    if (src === "hardware") return "Hardware";
-    if (src === "simulation") return "Simulation";
+    if (src === "hardware") return "Hardware Live";
+    if (src === "ambient_proxy") return "Ambient Temperature Proxy";
+    if (src === "simulation") return "Prototype Data (Simulated)";
     if (src === "dataset_import") return "Dataset Import";
     if (src === "manual") return "Manual Entry";
     if (src === "calculated") return "Derived / Calculated";

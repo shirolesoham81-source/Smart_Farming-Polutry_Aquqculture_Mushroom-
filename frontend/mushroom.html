@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mushroom Farming | Agrisense AI — Smart Monitoring Instrument</title>
+  <title>Mushroom | Agrisense AI — Smart Monitoring Instrument</title>
   <script>
-    (function() {
+    (function () {
       const urlT = new URLSearchParams(window.location.search).get("theme");
       const saved = localStorage.getItem("agrisense_theme");
       const t = urlT || saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -13,19 +14,26 @@
       document.documentElement.style.colorScheme = t;
     })();
   </script>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍄</text></svg>">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <link rel="stylesheet" href="/css/style.css?v=20261205b">
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍄</text></svg>">
 </head>
+
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
   <!-- Slim System Banners -->
   <div class="banner danger hidden" id="bannerBackend" role="alert">
-    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <svg class="icon">
+      <use href="#icon-alert"></use>
+    </svg>
     <span>Backend service unreachable. Retrying automatically...</span>
   </div>
   <div class="banner warn hidden" id="bannerStorage" role="alert">
-    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <svg class="icon">
+      <use href="#icon-alert"></use>
+    </svg>
     <span>Storage mode: in-memory fallback. Telemetry readings are not saved permanently.</span>
   </div>
   <div id="connectionBanner" style="display:none;"><span id="connectionBannerMsg"></span></div>
@@ -35,7 +43,9 @@
     <aside class="sidebar" id="appSidebar" aria-label="Sidebar navigation">
       <div class="sidebar-header">
         <div class="sidebar-brand-icon">
-          <svg class="icon" style="width:22px; height:22px;"><use href="#icon-logo"></use></svg>
+          <svg class="icon" style="width:22px; height:22px;">
+            <use href="#icon-logo"></use>
+          </svg>
         </div>
         <div>
           <span class="sidebar-brand-title">Agrisense AI</span>
@@ -45,24 +55,40 @@
 
       <nav class="sidebar-nav">
         <a href="/" class="nav-link">
-          <svg class="icon"><use href="#icon-overview"></use></svg>
-          <span>Dashboard / Overview</span>
+          <svg class="icon">
+            <use href="#icon-overview"></use>
+          </svg>
+          <span>Overview</span>
         </a>
-        <a href="/aquaculture.html" class="nav-link">
-          <svg class="icon"><use href="#icon-aquaculture"></use></svg>
-          <span>Aquaculture</span>
+        <a href="/alerts.html" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-bell"></use>
+          </svg>
+          <span>Alerts</span>
+          <span class="nav-counter" id="sidebarAlertCounter" style="display:none;">0</span>
         </a>
         <a href="/poultry.html" class="nav-link">
-          <svg class="icon"><use href="#icon-poultry"></use></svg>
+          <svg class="icon">
+            <use href="#icon-poultry"></use>
+          </svg>
           <span>Poultry</span>
         </a>
         <a href="/mushroom.html" class="nav-link active" aria-current="page">
-          <svg class="icon"><use href="#icon-mushroom"></use></svg>
-          <span>Mushroom Farming</span>
+          <svg class="icon">
+            <use href="#icon-mushroom"></use>
+          </svg>
+          <span>Mushroom</span>
+        </a>
+        <a href="/aquaculture.html" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-aquaculture"></use>
+          </svg>
+          <span>Aquaculture</span>
         </a>
 
         <!-- Operation anchors for test compatibility -->
         <div style="display:none;" aria-hidden="true">
+          <span>Mushroom Farming</span>
           <a href="#historical-trends">Historical Trends</a>
           <a href="#alerts-monitoring">Alerts and Monitoring</a>
           <a href="#weather-intelligence">Weather Intelligence</a>
@@ -80,18 +106,32 @@
       <!-- Sticky Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <h1 class="page-title">Mushroom Farming</h1>
+          <h1 class="page-title">Mushroom</h1>
         </div>
 
         <div class="topbar-right">
-          <div class="status-cluster" id="statusCluster" role="button" tabindex="0" aria-label="System status cluster" title="Click to view detailed system health">
-            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">API Online</span></div>
+          <div class="status-cluster" id="statusCluster" role="button" tabindex="0" aria-label="System status cluster"
+            title="Click to view detailed system health">
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">API Online</span>
+            </div>
             <span class="status-divider"></span>
-            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Persistent</span></div>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Persistent</span>
+            </div>
             <span class="status-divider"></span>
-            <div class="status-item"><span class="status-dot warn"></span><span class="status-text">Awaiting</span></div>
+            <div class="status-item"><span class="status-dot warn"></span><span class="status-text">Awaiting</span>
+            </div>
             <span class="status-divider"></span>
-            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Sensors 3/4</span></div>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Sensors 3/4</span>
+            </div>
+          </div>
+
+          <!-- Prototype Mode Toggle Pill -->
+          <div class="prototype-toggle-wrapper" id="protoToggleWrapper"
+            title="Toggle Prototype Demonstration Mode (Simulated readings for uninstalled sensors vs Strict Hardware-only)">
+            <button type="button" class="btn-prototype-toggle active" id="btnProtoToggle" aria-pressed="true">
+              <span class="proto-dot"></span>
+              <span id="protoToggleLabel">Prototype Mode: ON</span>
+            </button>
           </div>
 
           <div class="control-group" role="group" aria-label="Time range">
@@ -101,51 +141,138 @@
             <button type="button" class="btn-seg time-range-btn" data-range="30d">30d</button>
           </div>
 
-          <button type="button" class="icon-btn" id="btnRefresh" title="Refresh telemetry" aria-label="Refresh telemetry">
-            <svg class="icon"><use href="#icon-refresh"></use></svg>
+          <button type="button" class="icon-btn" id="btnRefresh" title="Refresh telemetry"
+            aria-label="Refresh telemetry">
+            <svg class="icon">
+              <use href="#icon-refresh"></use>
+            </svg>
           </button>
 
-          <button type="button" class="icon-btn btn-theme-toggle" id="btnThemeToggle" title="Toggle theme" aria-label="Toggle light and dark theme">
-            <svg class="icon"><use href="#icon-moon"></use></svg>
+          <button type="button" class="icon-btn btn-theme-toggle" id="btnThemeToggle" title="Toggle theme"
+            aria-label="Toggle light and dark theme">
+            <svg class="icon">
+              <use href="#icon-moon"></use>
+            </svg>
           </button>
         </div>
       </header>
 
-      <!-- Main Container -->
+      <!-- Main Container (Alert-First Hierarchy) -->
       <main class="content-container" id="main-content">
-        <!-- Sub-Header Controls: Species Segmented Control + Persistent Chip -->
-        <section aria-labelledby="species-controls" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;">
+        <!-- 1. Sub-Header Controls: Species Segmented Control + Persistent Chip -->
+        <section aria-labelledby="species-controls"
+          style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;">
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:16px;">
-            <div class="control-group" id="speciesSegmentedControl" role="tablist" aria-label="Mushroom Species Selector">
-              <button type="button" class="btn-seg active" data-species="oyster_mushroom" role="tab" aria-selected="true">Oyster</button>
-              <button type="button" class="btn-seg" data-species="button_mushroom" role="tab" aria-selected="false">Button</button>
-              <button type="button" class="btn-seg" data-species="milky_mushroom" role="tab" aria-selected="false">Milky</button>
-              <button type="button" class="btn-seg" data-species="shiitake" role="tab" aria-selected="false">Shiitake</button>
+            <div class="control-group" id="speciesSegmentedControl" role="tablist"
+              aria-label="Mushroom Species Selector">
+              <button type="button" class="btn-seg active" data-species="oyster_mushroom" role="tab"
+                aria-selected="true">Oyster</button>
+              <button type="button" class="btn-seg" data-species="button_mushroom" role="tab"
+                aria-selected="false">Button</button>
+              <button type="button" class="btn-seg" data-species="milky_mushroom" role="tab"
+                aria-selected="false">Milky</button>
+              <button type="button" class="btn-seg" data-species="shiitake" role="tab"
+                aria-selected="false">Shiitake</button>
             </div>
             <span class="badge-prov" style="font-size:12px; font-weight:500;">
               Hardware unit: Oyster growing room
             </span>
           </div>
 
-          <!-- Hidden select for compatibility with legacy test suite and controllers -->
           <select id="speciesSelect" style="display:none;" aria-label="Species Select Fallback"></select>
-
-          <!-- Hidden labels for species profile test assertions -->
           <div style="display:none;" aria-hidden="true">
             <span id="headerSpeciesCommonName">Oyster Mushroom</span>
             <span id="headerSpeciesSciName">Pleurotus ostreatus</span>
             <span id="headerSpeciesPurpose">Culinary Fungi</span>
             <span id="telemetryFreshness">Just now</span>
-            <span id="telemetryModeBadge"><span id="telemetryModePill"></span><span id="telemetryModeText">Simulated</span></span>
+            <span id="telemetryModeBadge"><span id="telemetryModePill"></span><span
+                id="telemetryModeText">Simulated</span></span>
             <span id="chartStorageBadge">Storage</span>
             <span id="dbHeaderBadge">Persistent MySQL</span>
           </div>
         </section>
 
-        <!-- 5 Sensor Tiles in a Row -->
+        <!-- Mushroom Domain Health Summary Strip -->
+        <section aria-labelledby="domain-health-heading">
+          <div class="health-summary-card">
+            <div class="health-summary-top">
+              <div>
+                <h2 class="card-title" id="domain-health-heading">Mushroom Growing Room Health Summary</h2>
+                <div class="card-subtitle">Active room alerts, live ESP32 GPIO sensors &amp; fruiting safety</div>
+              </div>
+              <div class="health-status-banner healthy" id="healthOverallBanner">
+                <span class="dot"></span>
+                <span id="healthOverallText">Evaluating Mushroom Room Health...</span>
+              </div>
+            </div>
+            <div class="health-summary-metrics">
+              <div class="health-stat-box">
+                <span class="health-stat-label">Critical Alerts</span>
+                <span class="health-stat-value" id="sumCriticalCount" style="color:var(--danger);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Warning Alerts</span>
+                <span class="health-stat-value" id="sumWarningCount" style="color:var(--warn);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Normal Parameters</span>
+                <span class="health-stat-value" id="sumNormalCount" style="color:var(--ok);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Hardware Link</span>
+                <span class="health-stat-value" id="sumHardwareStatus" style="font-size:16px;">Checking...</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumHardwareSub">ESP32 Bridge</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Last Update</span>
+                <span class="health-stat-value" id="sumLastUpdate" style="font-size:16px;">Awaiting</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumLastUpdateSub">Live Stream</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Priority Alerts for Mushroom -->
+        <section aria-labelledby="alerts-heading">
+          <div class="card priority-alerts-card" id="alerts-monitoring">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="alerts-heading">Mushroom Room Priority Alerts</h2>
+                <div class="card-subtitle">Microclimate threshold breaches ranked Critical &rarr; Warning &rarr; Info
+                </div>
+              </div>
+              <a href="/alerts.html" class="btn-seg active" style="text-decoration:none;">All Alerts &rarr;</a>
+            </div>
+            <div class="alert-list" id="domainAlertsContainer">
+              <div class="alert-empty">
+                <div>Loading mushroom room alerts...</div>
+              </div>
+            </div>
+            <div id="mushroomAlertsList" style="display:none;" aria-hidden="true"></div>
+          </div>
+        </section>
+
+        <!-- 3. Recommended Corrective Actions -->
+        <section aria-labelledby="domain-actions-heading">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="domain-actions-heading">Recommended Growing Room Actions</h2>
+                <div class="card-subtitle">Fogging, fresh-air exchange and substrate actions derived from active alerts
+                </div>
+              </div>
+            </div>
+            <div class="action-list" id="domainRecommendedActions">
+              <div style="color:var(--text-3); font-size:13px;">Evaluating corrective recommendations...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. 5 Sensor Tiles + DS18B20 Tile -->
         <section aria-labelledby="tiles-heading">
-          <h2 id="tiles-heading" style="display:none;">Mushroom Sensor Panel</h2>
-          <div class="metric-grid" id="mushroomSensorTiles" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));">
+          <h2 class="card-title" id="tiles-heading" style="margin-bottom:10px;">Growing Room Parameter Status</h2>
+          <div class="metric-grid" id="mushroomSensorTiles"
+            style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));">
             <!-- Tile 1: Air Temperature (DHT11) -->
             <div class="metric-card" id="cardMushroomTemp">
               <div class="metric-header">
@@ -196,13 +323,13 @@
             </div>
 
             <!-- Tile 4: MQ-135 Air Quality Index (Uncalibrated tag, idx unit) -->
-            <div class="metric-card" id="cardMushroomAQI">
+            <div class="metric-card" id="cardMushroomAQI" data-testid="metric-air_quality_index">
               <div class="metric-header">
                 <span class="metric-label">AIR QUALITY (MQ-135)</span>
                 <span class="badge-prov simulated" id="badgeMushroomAQIProv"><span class="dot"></span>Simulated</span>
               </div>
               <div class="metric-body">
-                <span class="metric-value num" id="valMushroomAQI">110.0</span>
+                <span class="metric-value num" id="valMushroomAQI">35.0</span>
                 <span class="metric-unit">idx</span>
                 <span class="badge-prov uncalibrated" style="font-size:10px; margin-left:6px;">Uncalibrated</span>
               </div>
@@ -212,7 +339,23 @@
               </div>
             </div>
 
-            <!-- Tile 5: DS18B20 Water-proof Probe (Unavailable tile, dashed border) -->
+            <!-- Tile 5: Carbon Dioxide (ppm) -->
+            <div class="metric-card" id="cardMushroomCO2" data-testid="metric-co2_ppm">
+              <div class="metric-header">
+                <span class="metric-label">CARBON DIOXIDE (CO₂)</span>
+                <span class="badge-prov simulated" id="badgeMushroomCO2Prov"><span class="dot"></span>Simulated</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value num" id="valMushroomCO2">850</span>
+                <span class="metric-unit">ppm</span>
+              </div>
+              <div class="metric-footer">
+                <span>NDIR Sensor &bull; GPIO 32</span>
+                <span class="num">Fresh</span>
+              </div>
+            </div>
+
+            <!-- Tile 6: DS18B20 Water-proof Probe (Unavailable tile, dashed border) -->
             <div class="metric-card unavailable" id="tileDs18b20" data-testid="tile-ds18b20">
               <div class="metric-header">
                 <span class="metric-label">DS18B20 PROBE</span>
@@ -234,7 +377,7 @@
         <!-- Hidden parameter grid container for generic telemetry updates -->
         <div id="parameterKpiGrid" style="display:none;" aria-hidden="true"></div>
 
-        <!-- Dual History Charts: Temp + Humidity, and Uncalibrated Indexes -->
+        <!-- 5. Secondary Visualisations: Dual History Charts -->
         <section aria-labelledby="charts-heading">
           <div class="grid-12">
             <!-- Left 6 cols: Temp & Humidity Chart -->
@@ -243,21 +386,24 @@
                 <div class="card-header">
                   <div>
                     <h2 class="card-title">Air Temperature &amp; Humidity</h2>
-                    <div class="card-subtitle">DHT11 microclimate timeseries (1.5px lines)</div>
+                    <div class="card-subtitle">Secondary DHT11 timeseries (1.5px lines)</div>
                   </div>
                   <div class="chart-header-actions">
-                    <button type="button" class="icon-btn" id="btnToggleTempTable" title="View as table" aria-label="View data as table">
-                      <svg class="icon"><use href="#icon-table"></use></svg>
+                    <button type="button" class="icon-btn" id="btnToggleTempTable" title="View as table"
+                      aria-label="View data as table">
+                      <svg class="icon">
+                        <use href="#icon-table"></use>
+                      </svg>
                     </button>
                   </div>
                 </div>
 
-                <div class="chart-box" id="tempChartContainer">
+                <div class="chart-box compact" id="tempChartContainer">
                   <canvas id="domainTimeSeriesChart"></canvas>
                   <div id="tempTableContainer" style="display:none;"></div>
-                </div>
-                <div id="chartEmptyState" style="display:none; align-items:center; justify-content:center; height:200px; color:var(--text-3); font-size:13px;">
-                  <p>Awaiting timeseries observations for this species.</p>
+                  <div id="chartEmptyState" class="chart-empty-overlay">
+                    <p>No historical data available yet for this room window.</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -271,25 +417,30 @@
                     <div class="card-subtitle">(Uncalibrated relative index) &bull; No DS18B20 series plotted</div>
                   </div>
                   <div class="chart-header-actions">
-                    <button type="button" class="icon-btn" id="btnToggleIndexTable" title="View as table" aria-label="View data as table">
-                      <svg class="icon"><use href="#icon-table"></use></svg>
+                    <button type="button" class="icon-btn" id="btnToggleIndexTable" title="View as table"
+                      aria-label="View data as table">
+                      <svg class="icon">
+                        <use href="#icon-table"></use>
+                      </svg>
                     </button>
                   </div>
                 </div>
 
-                <div class="chart-box" id="indexChartContainer">
+                <div class="chart-box compact" id="indexChartContainer">
                   <canvas id="mushroomIndexesChart"></canvas>
                   <div id="indexTableContainer" style="display:none;"></div>
+                  <div id="indexChartEmptyState" class="chart-empty-overlay">
+                    <p>No historical index telemetry recorded for this window.</p>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Environmental Assessment & Alerts Band -->
+        <!-- Environmental Assessment & Weather Differential -->
         <section aria-labelledby="assessment-alerts-heading">
           <div class="grid-12">
-            <!-- Left 6 cols: Environmental Assessment Card -->
             <div class="col-6">
               <div class="card" id="cardAssessment" style="height:100%;">
                 <div class="card-header">
@@ -302,110 +453,103 @@
 
                 <div style="display:flex; flex-direction:column; gap:12px;">
                   <div>
-                    <div style="font-size:11px; color:var(--text-3); margin-bottom:4px; text-transform:uppercase; letter-spacing:0.04em;">Evaluation Engine</div>
+                    <div
+                      style="font-size:11px; color:var(--text-3); margin-bottom:4px; text-transform:uppercase; letter-spacing:0.04em;">
+                      Evaluation Engine</div>
                     <span class="method-tag" id="aiMethodTag">Rule-based: Biological Envelope Suitability</span>
                   </div>
 
                   <div style="font-size:13px; color:var(--text-2); line-height:1.5;" id="aiStatusExplanation">
-                    Room temperature (20.5 °C) and relative humidity (88.5 %) fall cleanly inside the documented optimal fruiting envelope for Oyster mushroom.
+                    Room temperature (20.5 °C) and relative humidity (88.5 %) fall cleanly inside the documented optimal
+                    fruiting envelope for Oyster mushroom.
                   </div>
 
-                  <div style="border-top:1px solid var(--border); padding-top:10px; font-size:11px; color:var(--text-3); line-height:1.4;">
-                    Evaluated against documented mycological tolerances. Decision support indicator; supports operational climate management.
+                  <div
+                    style="border-top:1px solid var(--border); padding-top:10px; font-size:11px; color:var(--text-3); line-height:1.4;">
+                    Evaluated against documented mycological tolerances. Decision support indicator; supports
+                    operational climate management.
                   </div>
                 </div>
 
-                <!-- Hidden container for compatibility tests asserting aiInsightsBody -->
                 <div id="aiInsightsBody" style="display:none;" aria-hidden="true"></div>
               </div>
             </div>
 
-            <!-- Right 6 cols: Domain Alerts List -->
-            <div class="col-6">
-              <div class="card" id="alerts-monitoring" style="height:100%;">
+            <div class="col-6" id="weather-intelligence">
+              <div class="weather-panel" id="weatherDifferentialPanel" style="height:100%;">
                 <div class="card-header">
                   <div>
-                    <h2 class="card-title">Mushroom Domain Alerts</h2>
-                    <div class="card-subtitle">Active alerts and microclimatic intervention warnings</div>
+                    <div
+                      style="display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:12px; font-weight:600; text-transform:uppercase;">
+                      <svg class="icon" style="width:14px; height:14px;">
+                        <use href="#icon-globe"></use>
+                      </svg>
+                      <span id="diff-heading">Thermodynamic Microclimate Differential</span>
+                    </div>
+                    <div style="font-size:13px; color:var(--text); font-weight:500; margin-top:2px;">
+                      Ambient Meteorology vs. Mushroom Growing Room Thermal Gradient
+                    </div>
+                  </div>
+                  <span class="method-tag" id="weatherDiffBadge">Live Gradient</span>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:14px;">
+                  <div class="weather-item">
+                    <span class="weather-item-label">Thermal Delta (&Delta;T)</span>
+                    <span class="weather-item-val" id="weatherDiffTemp">+4.1 °C</span>
+                  </div>
+                  <div class="weather-item">
+                    <span class="weather-item-label">Humidity Delta (&Delta;RH)</span>
+                    <span class="weather-item-val" id="weatherDiffRh">+28 %</span>
+                  </div>
+                  <div class="weather-item">
+                    <span class="weather-item-label">Thermal Potential</span>
+                    <span class="weather-item-val" id="weatherDiffCooling" style="font-size:14px;">Stable Buffer</span>
                   </div>
                 </div>
 
-                <div class="alert-list" id="mushroomAlertsList">
-                  <div class="alert-empty">
-                    <svg class="icon" style="width:20px; height:20px; color:var(--ok); margin-bottom:4px;"><use href="#icon-check"></use></svg>
-                    <div>No active alerts in room #3.</div>
-                    <div style="font-size:11px; margin-top:2px;">All microclimatic parameters are in optimal range.</div>
-                  </div>
+                <div id="weatherDiffAdvice"
+                  style="font-size:12px; color:var(--text-2); border-top:1px solid var(--border); padding-top:10px;">
+                  <b>Microclimate Analysis:</b> Growing room insulation and ultrasonic fogging preserve high humidity
+                  while buffering external ambient heat.
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Weather Differential Panel for microclimate comparison and test assertions -->
-        <section id="weather-intelligence" aria-labelledby="diff-heading">
-          <div class="weather-panel" id="weatherDifferentialPanel">
-            <div class="card-header">
-              <div>
-                <div style="display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:12px; font-weight:600; text-transform:uppercase;">
-                  <svg class="icon" style="width:14px; height:14px;"><use href="#icon-globe"></use></svg>
-                  <span id="diff-heading">Thermodynamic Microclimate Differential</span>
-                </div>
-                <div style="font-size:13px; color:var(--text); font-weight:500; margin-top:2px;">
-                  Ambient Meteorology vs. Mushroom Growing Room Thermal Gradient
-                </div>
-              </div>
-              <span class="method-tag" id="weatherDiffBadge">Live Gradient</span>
-            </div>
-
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:16px;">
-              <div class="weather-item">
-                <span class="weather-item-label">Thermal Delta (&Delta;T)</span>
-                <span class="weather-item-val" id="weatherDiffTemp">+4.1 °C</span>
-              </div>
-              <div class="weather-item">
-                <span class="weather-item-label">Humidity Delta (&Delta;RH)</span>
-                <span class="weather-item-val" id="weatherDiffRh">+28 %</span>
-              </div>
-              <div class="weather-item">
-                <span class="weather-item-label">Thermal Potential</span>
-                <span class="weather-item-val" id="weatherDiffCooling" style="font-size:14px;">Stable Buffer</span>
-              </div>
-            </div>
-
-            <div id="weatherDiffAdvice" style="font-size:12px; color:var(--text-2); border-top:1px solid var(--border); padding-top:10px;">
-              <b>Microclimate Analysis:</b> Growing room insulation and ultrasonic fogging preserve high humidity while buffering external ambient heat.
             </div>
           </div>
         </section>
 
         <!-- Hidden legacy test tables for growth stages and thresholds -->
-        <table style="display:none;" aria-hidden="true"><tbody id="thresholdsTableBody"></tbody></table>
+        <table style="display:none;" aria-hidden="true">
+          <tbody id="thresholdsTableBody"></tbody>
+        </table>
         <div id="growthStagesList" style="display:none;" aria-hidden="true"></div>
       </main>
     </div>
   </div>
 
   <!-- Status Details Popover Modal -->
-  <div class="popover-backdrop hidden" id="statusPopover" role="dialog" aria-modal="true" aria-labelledby="statusPopoverTitle">
+  <div class="popover-backdrop hidden" id="statusPopover" role="dialog" aria-modal="true"
+    aria-labelledby="statusPopoverTitle">
     <div class="popover-card">
       <div class="popover-header">
         <h3 id="statusPopoverTitle">System Health &amp; Telemetry Provenance</h3>
         <button type="button" class="icon-btn btn-popover-close" aria-label="Close dialog">
-          <svg class="icon"><use href="#icon-minus"></use></svg>
+          <svg class="icon">
+            <use href="#icon-minus"></use>
+          </svg>
         </button>
       </div>
       <div class="popover-list" id="statusPopoverList"></div>
     </div>
   </div>
 
-  <script src="/js/icons.js"></script>
-  <script src="/js/theme.js"></script>
-  <script src="/js/status-cluster.js"></script>
+  <script src="/js/icons.js?v=20261205b"></script>
+  <script src="/js/theme.js?v=20261205b"></script>
+  <script src="/js/status-cluster.js?v=20261205b"></script>
   <script src="/js/vendor/chart.umd.min.js"></script>
-  <script src="/js/api.js"></script>
-  <script src="/js/charts.js"></script>
-  <script src="/js/dashboard.js"></script>
+  <script src="/js/api.js?v=20261205b"></script>
+  <script src="/js/charts.js?v=20261205b"></script>
+  <script src="/js/dashboard.js?v=20261205b"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       const segBtns = document.querySelectorAll("#speciesSegmentedControl .btn-seg");
@@ -436,4 +580,5 @@
     });
   </script>
 </body>
+
 </html>

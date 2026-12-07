@@ -106,17 +106,28 @@ class StatusClusterController {
     }
 
     // 3. Device Layer (ESP32)
-    // Strictly evaluated from records with source_type = "hardware" and is_simulated = false
+    // Strictly evaluated from records with source_type = "hardware" (or live DHT11 ambient_proxy) and is_simulated = false
     const hwReadings = (telemetryReadings || []).filter(
-      (r) => (r.source_type || "").toLowerCase() === "hardware" && !r.is_simulated
+      (r) =>
+        ((r.source_type || "").toLowerCase() === "hardware" ||
+          (r.source_type || "").toLowerCase() === "ambient_proxy") &&
+        !r.is_simulated &&
+        !r.is_unavailable
     );
 
     if (hwReadings.length > 0) {
+      const parseTs = (ts) => {
+        if (!ts) return 0;
+        if (window.FarmAPI && window.FarmAPI.parseUtcDate) {
+          return window.FarmAPI.parseUtcDate(ts)?.getTime() || 0;
+        }
+        return new Date(ts).getTime() || 0;
+      };
       const latestHwTs = hwReadings.reduce(
-        (max, r) => (new Date(r.recorded_at) > new Date(max) ? r.recorded_at : max),
+        (max, r) => (parseTs(r.recorded_at) > parseTs(max) ? r.recorded_at : max),
         hwReadings[0].recorded_at
       );
-      const ageSec = Math.floor((Date.now() - new Date(latestHwTs).getTime()) / 1000);
+      const ageSec = Math.max(0, Math.floor((Date.now() - parseTs(latestHwTs)) / 1000));
 
       if (ageSec <= 180) {
         this.state.device = {
@@ -166,8 +177,11 @@ class StatusClusterController {
 
   formatRelativeTime(isoString) {
     if (!isoString) return "never";
-    const date = new Date(isoString);
-    const sec = Math.floor((Date.now() - date.getTime()) / 1000);
+    const date = (window.FarmAPI && window.FarmAPI.parseUtcDate)
+      ? window.FarmAPI.parseUtcDate(isoString)
+      : new Date(isoString);
+    if (!date) return "never";
+    const sec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
     if (sec < 60) return `${sec}s ago`;
     if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
     if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;

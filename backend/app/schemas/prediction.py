@@ -14,7 +14,7 @@ class PredictionWarningItem(BaseModel):
     condition: str
     recommended_range: Optional[str] = None
     action: str
-    provenance: str
+    provenance: Optional[str] = "ICAR Directorate of Mushroom Research (DMR) / Literature Standard"
 
     model_config = ConfigDict(from_attributes=True)
 

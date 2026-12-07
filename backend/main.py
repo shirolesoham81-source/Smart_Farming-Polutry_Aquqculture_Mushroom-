@@ -64,6 +64,11 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # Prevent stale HTML/CSS/JS caching on UI routes so navigation/layout changes appear immediately
+    if not request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
     return response
 
 
@@ -149,6 +154,15 @@ def get_poultry_page():
 @app.get("/mushroom.html", tags=["Dashboard UI"], include_in_schema=False)
 def get_mushroom_page():
     return FileResponse(FRONTEND_DIR / "mushroom.html")
+
+
+@app.get("/alerts", tags=["Dashboard UI"])
+@app.get("/alerts.html", tags=["Dashboard UI"], include_in_schema=False)
+def get_alerts_page():
+    alerts_file = FRONTEND_DIR / "alerts.html"
+    if alerts_file.exists():
+        return FileResponse(alerts_file)
+    return {"message": "Alerts frontend page not found"}
 
 
 @app.get("/api", tags=["Root"])

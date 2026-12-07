@@ -273,6 +273,10 @@ def evaluate_mushroom_suitability(
 
     score = max(0.0, min(100.0, 100.0 - penalties))
 
+    for w in warnings:
+        if "provenance" not in w:
+            w["provenance"] = profile.get("citation", "ICAR-Directorate of Mushroom Research (DMR), Solan, Himachal Pradesh")
+
     if score >= 85.0:
         overall_status = "Optimal"
         risk_level = "low"

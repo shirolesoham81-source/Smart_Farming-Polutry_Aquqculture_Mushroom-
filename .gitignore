@@ -83,3 +83,9 @@ logs/
 .pioenvs/
 .piolibdeps/
 firmware_build/
+
+# Runtime hardware bridge locks, status cache & Playwright outputs
+scripts/*.lock
+scripts/hardware_status.json
+test-results/
+playwright-report/

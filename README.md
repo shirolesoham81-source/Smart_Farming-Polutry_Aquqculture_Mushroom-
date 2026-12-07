@@ -4,8 +4,8 @@
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![MySQL 8.0](https://img.shields.io/badge/Database-MySQL%208.0-orange.svg)](https://www.mysql.com/)
 [![SQLAlchemy](https://img.shields.io/badge/ORM-SQLAlchemy%202.0-red.svg)](https://www.sqlalchemy.org/)
-[![Frontend](https://img.shields.io/badge/Frontend-Navy%20Blue%20Theme%20%2F%20HTML5%20%2F%20CSS3%20%2F%20Vanilla%20JS-071426.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-118%20Passing-brightgreen.svg)]()
+[![Frontend](https://img.shields.io/badge/Frontend-Monochrome%20Instrument%20v2%20%2F%20HTML5%20%2F%20CSS3%20%2F%20Vanilla%20JS-047857.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-192%20Passing-brightgreen.svg)]()
 
 ---
 
@@ -85,7 +85,7 @@ py -m pip install -r requirements.txt
 ```
 
 ### 4.3. MySQL Database Provisioning
-Follow the detailed guide in [docs/database_setup.md](file:///c:/Users/SOHAM/Desktop/EDI/docs/database_setup.md):
+Follow the detailed guide in [docs/database_setup.md](docs/database_setup.md):
 
 **Option A: Automated Administrator Script (Recommended)**
 Run the automated PowerShell provisioning script:
@@ -116,6 +116,41 @@ The API will be available at:
 - **Dashboard Summary:** [http://127.0.0.1:8000/api/v1/dashboard/summary](http://127.0.0.1:8000/api/v1/dashboard/summary)
 - **Weather Intelligence:** [http://127.0.0.1:8000/api/v1/weather/current](http://127.0.0.1:8000/api/v1/weather/current)
 - **Microclimate Differential:** [http://127.0.0.1:8000/api/v1/weather/differential?indoor_temp=28.0&indoor_rh=65.0](http://127.0.0.1:8000/api/v1/weather/differential)
+
+### 4.5. Frontend Startup & Dashboard Navigation
+
+The responsive Vanilla HTML5/CSS3/JS frontend is served directly by FastAPI on port `8000` with zero separate frontend build step:
+
+- **Overview:** `http://127.0.0.1:8000/` (multi-domain farm health summary, domain cards, compact parameter status, telemetry trends, weather, edge device table)
+- **Alerts:** `http://127.0.0.1:8000/alerts.html` (Critical/Warning/Info alerts feed, domain/status filters, search, historical alert frequency chart, acknowledge/resolve lifecycle)
+- **Poultry:** `http://127.0.0.1:8000/poultry.html` (4 species, THI heat-stress index, dual-axis trends)
+- **Mushroom:** `http://127.0.0.1:8000/mushroom.html` (4 species, room climate & uncalibrated substrate moisture/AQI trends, ICAR-DMR assessment)
+- **Aquaculture:** `http://127.0.0.1:8000/aquaculture.html` (4 species, Emerson toxic NH3 calculations, parameter availability matrix)
+
+---
+
+### 4.6. ESP32 Hardware Setup, Prototype Mode & Live Operation
+
+#### Connected Hardware Pinout
+| Component | ESP32 GPIO | Reported Parameter | Status / Provenance |
+|---|---|---|---|
+| **DHT11** | `GPIO 4` | `indoor_temperature`, `relative_humidity` | Physically connected (**Hardware Live**; used as **Ambient Temperature Proxy** for Aquaculture) |
+| **Soil Moisture Sensor (AO)** | `GPIO 34` | `substrate_moisture_index` (`index`) | Physically connected (**Hardware Live**, uncalibrated `0–100` relative index) |
+| **MQ-135 Gas Sensor (AO)** | `GPIO 35` | `air_quality_index` (`index`) | Physically connected (**Hardware Live**, uncalibrated relative index; never reported as validated ppm) |
+| **DS18B20 Submerged Probe** | `GPIO 18` | `water_temperature` (`°C`) | **Currently NOT connected / Unavailable** (honestly surfaced as `Unavailable` / `NOT CONNECTED`) |
+
+#### Running the ESP32 Serial Bridge
+1. Copy/configure Wi-Fi placeholders in `esp32/esp32_firmware/config.h` and flash `esp32/esp32_firmware/esp32_firmware.ino` to your ESP32 DevKit V1.
+2. Start the FastAPI backend (`py -m uvicorn backend.main:app --host 127.0.0.1 --port 8000`).
+3. Stream USB serial readings into the backend (replace `COM3` with your active serial port):
+```powershell
+py scripts/esp32_serial_bridge.py --port COM3
+```
+
+#### Prototype Mode vs. Hardware-Only Mode
+- Toggle via the **Prototype Mode: ON / OFF** button in the top bar (or `POST /api/v1/prototype-mode/toggle`).
+- **Prototype Mode ON (Hybrid Demonstration):** Displays `Hardware Live` readings for connected sensors, labels DHT11 water readings `Ambient Temperature Proxy` in Aquaculture, and supplies clearly labeled `Prototype Data (Simulated)` demonstration values for unconnected domain sensors (`Dissolved Oxygen`, `pH Level`, `Turbidity`, `Ammonia`, `CO2`).
+- **Prototype Mode OFF (Strict Hardware-Only):** Reports only physical hardware observations and marks missing sensors cleanly as `Unavailable` without fabrication.
 
 ---
 
@@ -182,7 +217,7 @@ Tests cover:
 ## 7. Project Architecture & Directory Layout
 
 ```
-c:\Users\SOHAM\Desktop\EDI
+EDI/
 ├── ai/                        # Phase 4 AI/ML Engine & Preprocessing Pipelines
 │   ├── preprocessing/         # Data cleaning & feature transformers
 │   │   ├── aquaculture_preprocessor.py # Tilapia 2024 & Zenodo pond preprocessors
@@ -321,7 +356,12 @@ c:\Users\SOHAM\Desktop\EDI
   - **12-Species Isolation:** Verified parameter envelopes, KPI cards, charts, and alerts across all 12 catalogue species.
   - **Cross-Viewport Browser Automation:** Tested and verified desktop (1280x800) and mobile (390x844) layouts using Chromium browser automation.
   - **Regression Test Suite:** 118 automated tests passing (100% pass rate).
-- [ ] **Phase 11 (Next — Hardware Integration & ESP32 Firmware, Awaiting Approval):** ESP32 physical C++ firmware deployment, GPIO pin assignments, sensor drivers (DS18B20, DHT22, analog ADC), hardware pinout wiring, Wi-Fi reconnection loops, and physical device integration.
+- [x] **Phase 11 (Completed — ESP32 Real-Time Hardware Integration, Alerts Engine & UI Finalization):**
+  - **Physical Hardware Streaming:** USB serial bridge (`scripts/esp32_serial_bridge.py`) + ESP32 firmware (`esp32/esp32_firmware/`) integrating live DHT11 (`GPIO 4`), capacitive Soil Moisture (`GPIO 34`, uncalibrated index), and MQ-135 (`GPIO 35`, uncalibrated index), while honestly marking DS18B20 (`GPIO 18`) `Unavailable`.
+  - **Hybrid Provenance & Prototype Mode:** Live `Hardware Live`, `Ambient Temperature Proxy`, `Prototype Data (Simulated)`, and `Unavailable` states controllable via Prototype Mode ON/OFF.
+  - **Smart Alerts & Domain Standardization:** Standardized species thresholds, Emerson aqueous toxic $NH_3$ equilibrium calculations ($17/14$ molecular-weight conversion), severity sorting, acknowledge/resolve lifecycle, and dedicated `Alerts` page.
+  - **UI Navigation & Visualisation Fixes:** Standardized navigation (`Overview` -> `Alerts` -> `Poultry` -> `Mushroom` -> `Aquaculture`), Overview monitoring summary cleanup, UTC Chart.js date parsing, historical alert frequency charts, and cross-viewport responsiveness (`1440px`, `1366px`, `768px`, `390px`).
+  - **Automated Regression Suite:** **192 tests passing** (unit, API integration, and Chrome Playwright verification).
 
 ---
 

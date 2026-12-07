@@ -46,11 +46,20 @@ class AlertNotification(Base):
     is_acknowledged = Column(Boolean, default=False, nullable=False)
     acknowledged_at = Column(TIMESTAMP, nullable=True)
     acknowledged_by = Column(String(100), nullable=True)
+    is_resolved = Column(Boolean, default=False, nullable=False, index=True)
+    resolved_at = Column(TIMESTAMP, nullable=True)
+    resolved_by = Column(String(100), nullable=True)
+    is_simulated = Column(Boolean, default=False, nullable=False, index=True)
+    reason = Column(Text, nullable=True)
+    impact = Column(Text, nullable=True)
+    action = Column(Text, nullable=True)
     created_at = Column(TIMESTAMP, server_default=func.current_timestamp(), nullable=False)
 
     __table_args__ = (
         Index("idx_alert_unit_time", "farm_unit_id", "triggered_at"),
         Index("idx_alert_sev_ack", "severity", "is_acknowledged"),
+        Index("idx_alert_resolved", "is_resolved"),
+        Index("idx_alert_sim", "is_simulated"),
     )
 
     farm_unit = relationship("FarmUnit", back_populates="alerts")

@@ -61,6 +61,8 @@ class FarmDashboardController {
     this.setupHealthMonitoring();
     this.setupClock();
     this.setupSimulatorModal();
+    this.setupPrototypeToggle();
+    this.refreshAlertsCounter();
 
     if (this.currentPage === "overview") {
       await this.initOverviewPage();
@@ -82,6 +84,7 @@ class FarmDashboardController {
           this.refreshWeatherWidget();
         }
         this.checkHealth();
+        this.refreshAlertsCounter();
       }
     });
 
@@ -98,12 +101,77 @@ class FarmDashboardController {
           await this.refreshWeatherWidget();
         }
         await this.checkHealth();
+        await this.refreshAlertsCounter();
         setTimeout(() => { refreshBtn.style.transform = ""; }, 300);
       });
     }
 
     // Start background polling
     this.startPolling();
+  }
+
+  /**
+   * Prototype Demonstration Mode Toggle
+   */
+  async setupPrototypeToggle() {
+    const toggleBtn = document.getElementById("btnProtoToggle");
+    const toggleLabel = document.getElementById("protoToggleLabel");
+    if (!toggleBtn) return;
+
+    const updateState = (enabled) => {
+      if (enabled) {
+        toggleBtn.classList.add("active");
+        toggleBtn.setAttribute("aria-pressed", "true");
+        if (toggleLabel) toggleLabel.textContent = "Prototype Mode: ON";
+        toggleBtn.title = "Prototype Demonstration Mode is ON (generating simulated readings for unavailable sensors). Click to switch to strict Hardware-only mode.";
+      } else {
+        toggleBtn.classList.remove("active");
+        toggleBtn.setAttribute("aria-pressed", "false");
+        if (toggleLabel) toggleLabel.textContent = "Prototype Mode: OFF";
+        toggleBtn.title = "Prototype Demonstration Mode is OFF (strict hardware-only: missing sensors show Unavailable). Click to enable prototype demonstration mode.";
+      }
+    };
+
+    try {
+      const status = await window.FarmAPI.getPrototypeMode();
+      updateState(status.enabled);
+    } catch (e) {
+      console.warn("Could not check prototype mode status:", e);
+    }
+
+    toggleBtn.addEventListener("click", async () => {
+      toggleBtn.disabled = true;
+      try {
+        const isCurrentlyActive = toggleBtn.classList.contains("active");
+        const res = await window.FarmAPI.togglePrototypeMode(!isCurrentlyActive);
+        updateState(res.enabled);
+        if (this.currentPage === "overview") {
+          await this.refreshOverviewData();
+        } else {
+          await this.refreshSpeciesTelemetry();
+        }
+      } catch (err) {
+        console.error("Failed to toggle prototype mode:", err);
+      } finally {
+        toggleBtn.disabled = false;
+      }
+    });
+  }
+
+  /**
+   * Update Sidebar Alert Counter Badge
+   */
+  async refreshAlertsCounter() {
+    const counterEl = document.getElementById("sidebarAlertCounter");
+    if (!counterEl) return;
+    try {
+      const summary = await window.FarmAPI.getAlertsSummary();
+      const count = summary.active_count || 0;
+      counterEl.textContent = count;
+      counterEl.style.display = count > 0 ? "inline-block" : "none";
+    } catch (e) {
+      // silent fallback
+    }
   }
 
   /**
@@ -134,6 +202,50 @@ class FarmDashboardController {
       });
     }
 
+    // Self-heal stale browser-cached HTML sidebar markup if old order is still in disk cache
+    const sidebarNav = document.querySelector(".sidebar-nav");
+    if (sidebarNav) {
+      const expectedNav = [
+        { href: "/", icon: "#icon-overview", label: "Overview" },
+        { href: "/alerts.html", icon: "#icon-bell", label: "Alerts", hasCounter: true },
+        { href: "/poultry.html", icon: "#icon-poultry", label: "Poultry" },
+        { href: "/mushroom.html", icon: "#icon-mushroom", label: "Mushroom" },
+        { href: "/aquaculture.html", icon: "#icon-aquaculture", label: "Aquaculture" },
+      ];
+      const existingLinks = Array.from(sidebarNav.querySelectorAll("a.nav-link"));
+      const existingLabels = existingLinks.map((a) => {
+        const s = a.querySelector("span:not(.nav-counter)");
+        return s ? s.textContent.trim() : a.textContent.trim();
+      });
+      const expectedLabels = expectedNav.map((e) => e.label);
+      const isOutdated =
+        existingLabels.length !== expectedLabels.length ||
+        existingLabels.some((lbl, idx) => lbl !== expectedLabels[idx]);
+
+      if (isOutdated) {
+        existingLinks.forEach((a) => a.remove());
+        const fragment = document.createDocumentFragment();
+        expectedNav.forEach((item) => {
+          const a = document.createElement("a");
+          a.href = item.href;
+          a.className = "nav-link";
+          a.innerHTML = `<svg class="icon"><use href="${item.icon}"></use></svg><span>${item.label}</span>${
+            item.hasCounter ? '<span class="nav-counter" id="sidebarAlertCounter" style="display:none;">0</span>' : ""
+          }`;
+          fragment.appendChild(a);
+        });
+        sidebarNav.prepend(fragment);
+
+        const reloadKey = `agrisense_html_cache_healed_${window.location.pathname}`;
+        if (!sessionStorage.getItem(reloadKey)) {
+          sessionStorage.setItem(reloadKey, "1");
+          fetch(window.location.href, { cache: "reload" })
+            .then(() => window.location.reload())
+            .catch(() => {});
+        }
+      }
+    }
+
     // Highlight current nav item
     const navLinks = document.querySelectorAll(".nav-link");
     navLinks.forEach((link) => {
@@ -143,8 +255,10 @@ class FarmDashboardController {
         (this.currentPage !== "overview" && href.includes(this.currentPage) && !href.startsWith("#"))
       ) {
         link.classList.add("active");
+        link.setAttribute("aria-current", "page");
       } else {
         link.classList.remove("active");
+        link.removeAttribute("aria-current");
       }
     });
   }
@@ -249,22 +363,31 @@ class FarmDashboardController {
 
   async initOverviewPage() {
     this.overviewActiveDomain = "aquaculture";
+    this._userSelectedOverviewTab = false;
 
     // Setup domain trends tab switches
     const tabAqua = document.getElementById("tabTrendsAqua");
     const tabPoultry = document.getElementById("tabTrendsPoultry");
     const tabMushroom = document.getElementById("tabTrendsMushroom");
 
-    const setTab = async (domain, activeBtn) => {
+    const setTab = async (domain, activeBtn, fromUser = true) => {
+      if (fromUser) this._userSelectedOverviewTab = true;
       this.overviewActiveDomain = domain;
-      [tabAqua, tabPoultry, tabMushroom].forEach((btn) => btn && btn.classList.remove("active"));
-      if (activeBtn) activeBtn.classList.add("active");
-      await this.refreshOverviewTrends();
+      [tabAqua, tabPoultry, tabMushroom].forEach((btn) => {
+        if (!btn) return;
+        btn.classList.remove("active");
+        btn.setAttribute("aria-selected", "false");
+      });
+      if (activeBtn) {
+        activeBtn.classList.add("active");
+        activeBtn.setAttribute("aria-selected", "true");
+      }
+      await this.refreshOverviewTrends({ autoFallbackToActive: !fromUser });
     };
 
-    if (tabAqua) tabAqua.addEventListener("click", () => setTab("aquaculture", tabAqua));
-    if (tabPoultry) tabPoultry.addEventListener("click", () => setTab("poultry", tabPoultry));
-    if (tabMushroom) tabMushroom.addEventListener("click", () => setTab("mushroom", tabMushroom));
+    if (tabAqua) tabAqua.addEventListener("click", () => setTab("aquaculture", tabAqua, true));
+    if (tabPoultry) tabPoultry.addEventListener("click", () => setTab("poultry", tabPoultry, true));
+    if (tabMushroom) tabMushroom.addEventListener("click", () => setTab("mushroom", tabMushroom, true));
 
     // Setup table toggle
     const btnTable = document.getElementById("btnToggleOverviewTable");
@@ -279,40 +402,64 @@ class FarmDashboardController {
 
     await this.refreshOverviewData();
     await this.refreshWeatherWidget();
-    await this.refreshOverviewTrends();
+    await this.refreshOverviewTrends({ autoFallbackToActive: true });
   }
 
-  async refreshOverviewTrends() {
+  async refreshOverviewTrends(options = {}) {
     const canvas = document.getElementById("overviewTrendsChart");
     if (!canvas) return;
 
-    const domain = this.overviewActiveDomain || "aquaculture";
-    let defaultSpecies = "rohu";
-    let farmUnitId = 1;
-    if (domain === "poultry") {
-      defaultSpecies = "broiler_chicken";
-      farmUnitId = 2;
-    } else if (domain === "mushroom") {
-      defaultSpecies = "oyster_mushroom";
-      farmUnitId = 3;
-    }
+    const getDomainConfig = (domain) => {
+      if (domain === "poultry") return { domain: "poultry", species: "broiler_chicken", farmUnitId: 2, tabId: "tabTrendsPoultry" };
+      if (domain === "mushroom") return { domain: "mushroom", species: "oyster_mushroom", farmUnitId: 3, tabId: "tabTrendsMushroom" };
+      return { domain: "aquaculture", species: "rohu", farmUnitId: 1, tabId: "tabTrendsAqua" };
+    };
 
     const bounds = window.FarmAPI.computeTimeRangeDates(this.selectedTimeRange);
+    let cfg = getDomainConfig(this.overviewActiveDomain || "aquaculture");
+
     try {
-      const historyRes = await window.FarmAPI.getTelemetryHistory({
-        farmUnitId: farmUnitId,
-        speciesId: defaultSpecies,
+      let historyRes = await window.FarmAPI.getTelemetryHistory({
+        farmUnitId: cfg.farmUnitId,
+        speciesId: cfg.species,
         startTime: bounds.startTime,
         endTime: bounds.endTime,
-        limit: 100,
+        limit: 120,
       });
 
+      // On initial load, automatically switch to an active hardware domain if default has no window rows
+      if (options.autoFallbackToActive && !this._userSelectedOverviewTab && (!historyRes?.readings || historyRes.readings.length === 0)) {
+        for (const candidate of ["mushroom", "poultry"]) {
+          const candCfg = getDomainConfig(candidate);
+          const candRes = await window.FarmAPI.getTelemetryHistory({
+            farmUnitId: candCfg.farmUnitId,
+            startTime: bounds.startTime,
+            endTime: bounds.endTime,
+            limit: 120,
+          });
+          if (candRes?.readings && candRes.readings.length > 0) {
+            cfg = candCfg;
+            this.overviewActiveDomain = candidate;
+            historyRes = candRes;
+            ["tabTrendsAqua", "tabTrendsPoultry", "tabTrendsMushroom"].forEach((id) => {
+              const btn = document.getElementById(id);
+              if (!btn) return;
+              const isAct = id === candCfg.tabId;
+              btn.classList.toggle("active", isAct);
+              btn.setAttribute("aria-selected", isAct ? "true" : "false");
+            });
+            break;
+          }
+        }
+      }
+
       window.FarmCharts.renderHistoricalTimeseries("overviewTrendsChart", {
-        domain: domain,
-        speciesId: defaultSpecies,
+        domain: cfg.domain,
+        speciesId: cfg.species,
         readings: historyRes?.readings || [],
         rangeKey: this.selectedTimeRange,
         emptyContainerId: "chartEmptyState",
+        tableContainerId: "overviewTableContainer",
       });
     } catch (e) {
       console.warn("Could not load overview trends:", e);
@@ -320,6 +467,8 @@ class FarmDashboardController {
   }
 
   async refreshOverviewData() {
+    if (this._isRefreshingOverview) return;
+    this._isRefreshingOverview = true;
     try {
       const summary = await window.FarmAPI.getDashboardSummary();
       if (!summary) return;
@@ -338,106 +487,104 @@ class FarmDashboardController {
       const poultryUnit = units.find((u) => u.domain_code === "poultry");
       const mushroomUnit = units.find((u) => u.domain_code === "mushroom");
 
-      if (aquaUnit && aquaUnit.latest_metrics) {
-        const wt = aquaUnit.latest_metrics.find((m) => m.parameter_id === "water_temperature");
-        const doM = aquaUnit.latest_metrics.find((m) => m.parameter_id === "dissolved_oxygen");
-        const elT = document.getElementById("valAquaTemp");
-        const elDO = document.getElementById("valAquaDO");
-        if (elT && wt) elT.innerHTML = `${window.FarmAPI.formatNumber(wt.numeric_value)} <span class="metric-unit">°C</span>`;
-        if (elDO && doM) elDO.innerHTML = `${window.FarmAPI.formatNumber(doM.numeric_value)} <span class="metric-unit">mg/L</span>`;
-
-        const badgeAqua = document.getElementById("badgeAquaProv");
-        const badgeAquaText = document.getElementById("badgeAquaProvText");
-        const isHw = (wt && (wt.source_type || "").toLowerCase() === "hardware" && !wt.is_simulated);
-        if (badgeAqua && badgeAquaText) {
-          badgeAqua.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
-          badgeAquaText.textContent = isHw ? "Hardware" : "Simulated";
-        }
-      }
-
-      if (poultryUnit && poultryUnit.latest_metrics) {
-        const temp = poultryUnit.latest_metrics.find((m) => m.parameter_id === "indoor_temperature");
-        const rh = poultryUnit.latest_metrics.find((m) => m.parameter_id === "relative_humidity");
-        const elT = document.getElementById("valPoultryTemp");
-        const elRH = document.getElementById("valPoultryRH");
-        if (elT && temp) elT.innerHTML = `${window.FarmAPI.formatNumber(temp.numeric_value)} <span class="metric-unit">°C</span>`;
-        if (elRH && rh) elRH.innerHTML = `${window.FarmAPI.formatNumber(rh.numeric_value)} <span class="metric-unit">%</span>`;
-
-        const badgeP = document.getElementById("badgePoultryProv");
-        const badgePText = document.getElementById("badgePoultryProvText");
-        const isHw = (temp && (temp.source_type || "").toLowerCase() === "hardware" && !temp.is_simulated);
-        if (badgeP && badgePText) {
-          badgeP.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
-          badgePText.textContent = isHw ? "Hardware" : "Simulated";
-        }
-      }
-
-      if (mushroomUnit && mushroomUnit.latest_metrics) {
-        const temp = mushroomUnit.latest_metrics.find((m) => m.parameter_id === "indoor_temperature");
-        const rh = mushroomUnit.latest_metrics.find((m) => m.parameter_id === "relative_humidity");
-        const elT = document.getElementById("valMushroomTemp");
-        const elRH = document.getElementById("valMushroomRH");
-        if (elT && temp) elT.innerHTML = `${window.FarmAPI.formatNumber(temp.numeric_value)} <span class="metric-unit">°C</span>`;
-        if (elRH && rh) elRH.innerHTML = `${window.FarmAPI.formatNumber(rh.numeric_value)} <span class="metric-unit">%</span>`;
-
-        const badgeM = document.getElementById("badgeMushroomProv");
-        const badgeMText = document.getElementById("badgeMushroomProvText");
-        const isHw = (temp && (temp.source_type || "").toLowerCase() === "hardware" && !temp.is_simulated);
-        if (badgeM && badgeMText) {
-          badgeM.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
-          badgeMText.textContent = isHw ? "Hardware" : "Simulated";
-        }
-      }
-
-      // Update Device Reading row
-      const devLastEl = document.getElementById("deviceLastReading");
-      const devBadgeProv = document.getElementById("deviceBadgeProv");
-      if (this.lastTelemetryReadings.length > 0) {
-        const hw = this.lastTelemetryReadings.filter((r) => (r.source_type || "").toLowerCase() === "hardware" && !r.is_simulated);
-        if (hw.length > 0) {
-          const latestTs = hw.reduce((m, r) => (new Date(r.recorded_at) > new Date(m) ? r.recorded_at : m), hw[0].recorded_at);
-          if (devLastEl) devLastEl.textContent = window.FarmAPI.formatRelativeTime(latestTs);
-          if (devBadgeProv) {
-            devBadgeProv.className = "badge-prov hardware";
-            devBadgeProv.textContent = "Hardware";
+      const applyOverviewUnit = (unitObj, metricsCfg, badgeId, badgeTextId) => {
+        if (!unitObj || !unitObj.latest_metrics) return;
+        metricsCfg.forEach(({ paramId, elId, unit }) => {
+          const m = unitObj.latest_metrics.find((x) => x.parameter_id === paramId);
+          const el = document.getElementById(elId);
+          if (!el) return;
+          if (!m || m.numeric_value === null || m.is_unavailable) {
+            el.innerHTML = `<span style="font-size:15px; color:var(--text-3);">Unavailable</span>`;
+          } else {
+            el.innerHTML = `${window.FarmAPI.formatNumber(m.numeric_value)} <span class="metric-unit">${unit}</span>`;
           }
-        } else {
-          if (devLastEl) devLastEl.textContent = window.FarmAPI.formatRelativeTime(this.lastTelemetryReadings[0].recorded_at);
-          if (devBadgeProv) {
-            devBadgeProv.className = "badge-prov simulated";
-            devBadgeProv.textContent = "Simulated";
-          }
+        });
+        const primaryMetric = unitObj.latest_metrics.find((x) => x.parameter_id === metricsCfg[0].paramId);
+        const prov = this.getProvenanceDisplay(primaryMetric);
+        const badgeEl = document.getElementById(badgeId);
+        const badgeTextEl = document.getElementById(badgeTextId);
+        if (badgeEl && badgeTextEl) {
+          badgeEl.className = `badge-prov ${prov.badgeClass}`;
+          badgeTextEl.textContent = prov.badgeText;
         }
+      };
+
+      applyOverviewUnit(
+        aquaUnit,
+        [
+          { paramId: "water_temperature", elId: "valAquaTemp", unit: "°C" },
+          { paramId: "dissolved_oxygen", elId: "valAquaDO", unit: "mg/L" },
+        ],
+        "badgeAquaProv",
+        "badgeAquaProvText"
+      );
+
+      applyOverviewUnit(
+        poultryUnit,
+        [
+          { paramId: "indoor_temperature", elId: "valPoultryTemp", unit: "°C" },
+          { paramId: "relative_humidity", elId: "valPoultryRH", unit: "%" },
+        ],
+        "badgePoultryProv",
+        "badgePoultryProvText"
+      );
+
+      applyOverviewUnit(
+        mushroomUnit,
+        [
+          { paramId: "indoor_temperature", elId: "valMushroomTemp", unit: "°C" },
+          { paramId: "relative_humidity", elId: "valMushroomRH", unit: "%" },
+        ],
+        "badgeMushroomProv",
+        "badgeMushroomProvText"
+      );
+
+      // Fetch summary, full alerts list, and real hardware status in parallel
+      const [alertsRes, hwStatus] = await Promise.all([
+        window.FarmAPI.getAlerts({ limit: 200 }).catch(() => ({ alerts: [], summary: {} })),
+        window.FarmAPI.getHardwareStatus().catch(() => null),
+      ]);
+      const sortedAlerts = this._sortAlertsByPriority(alertsRes.alerts || []);
+
+      // Update Edge Devices & Data Sources table honestly from unit telemetry + hardware status
+      const devicesBody = document.getElementById("devicesTableBody");
+      if (devicesBody && units.length > 0) {
+        const orderedUnits = [mushroomUnit, poultryUnit, aquaUnit].filter(Boolean);
+        devicesBody.innerHTML = orderedUnits
+          .map((u, idx) => {
+            const unitId = u.id ?? u.farm_unit_id ?? (idx + 1);
+            const metrics = u.latest_metrics || [];
+            const availableMetrics = metrics.filter((m) => !m.is_unavailable && m.numeric_value !== null);
+            const hasHw = availableMetrics.some((m) => ["hardware", "ambient_proxy"].includes((m.source_type || "").toLowerCase()) && !m.is_simulated);
+            const hasSim = availableMetrics.some((m) => m.is_simulated);
+            const provClass = hasHw ? "hardware" : "simulated";
+            const provText = hasHw ? (u.domain_code === "aquaculture" ? "Hybrid / Proxy" : "Hardware") : "Simulated";
+            const tsMetric = availableMetrics[0];
+            const lastRel = tsMetric ? window.FarmAPI.formatRelativeTime(tsMetric.recorded_at) : "Awaiting";
+            const isFirst = idx === 0;
+            const unitDomain = (u.domain_code || "").charAt(0).toUpperCase() + (u.domain_code || "").slice(1);
+            return `
+              <tr>
+                <td style="font-weight:600; font-family:var(--font-mono); font-size:12px;">${hwStatus?.com_port ? `ESP32 (${hwStatus.com_port})` : `ESP32-NODE-0${unitId}`}</td>
+                <td>Unit #${unitId} &bull; ${unitDomain}</td>
+                <td class="num" ${isFirst ? 'id="deviceLastReading"' : ""}>${lastRel}</td>
+                <td><span class="badge-prov ${provClass}" ${isFirst ? 'id="deviceBadgeProv"' : ""}>${provText}</span></td>
+                <td><span class="num">${availableMetrics.length} of ${metrics.length || availableMetrics.length} reporting${hasHw && hasSim ? " (hybrid)" : ""}</span></td>
+                <td><span style="color:var(--ok); font-weight:500;">Persistent MySQL</span></td>
+              </tr>
+            `;
+          })
+          .join("");
       }
 
-      // Update Active Alerts in overviewAlertsList
-      const alertsContainer = document.getElementById("overviewAlertsList");
-      if (alertsContainer) {
-        if (!summary.recent_alerts || !summary.recent_alerts.length) {
-          alertsContainer.innerHTML = `
-            <div class="alert-empty">
-              <svg class="icon" style="width:20px; height:20px; color:var(--ok); margin-bottom:4px;"><use href="#icon-check"></use></svg>
-              <div>No active alerts across any domain.</div>
-              <div style="font-size:11px; margin-top:2px;">All microclimatic parameters are in optimal range.</div>
-            </div>
-          `;
-        } else {
-          alertsContainer.innerHTML = summary.recent_alerts
-            .map((a) => {
-              const iconHref = a.severity === "danger" || a.severity === "critical" ? "#icon-alert" : "#icon-alert";
-              return `
-                <div class="alert-row">
-                  <div class="alert-left">
-                    <svg class="icon" style="color:var(--${a.severity === 'danger' || a.severity === 'critical' ? 'danger' : 'warn'});"><use href="${iconHref}"></use></svg>
-                    <span>${a.message || a.condition}</span>
-                  </div>
-                  <span style="font-size:11px; color:var(--text-3);">${window.FarmAPI.formatRelativeTime(a.created_at)}</span>
-                </div>
-              `;
-            })
-            .join("");
-        }
-      }
+      // Update Overview Health Summary (summary metrics only), Parameter Snapshot & Status
+      this.renderFarmHealthSummary({
+        scope: "farm",
+        summary,
+        alerts: sortedAlerts,
+        hwStatus,
+      });
+      this.renderOverviewParametersSnapshot(summary.farm_units || [], sortedAlerts);
 
       // Update KPI counter metrics for legacy tests
       const setVal = (id, val) => {
@@ -458,6 +605,8 @@ class FarmDashboardController {
       this.renderRecentTelemetryTable(summary.recent_telemetry || []);
     } catch (err) {
       console.error("Failed to load dashboard summary:", err);
+    } finally {
+      this._isRefreshingOverview = false;
     }
   }
 
@@ -609,6 +758,13 @@ class FarmDashboardController {
     this.currentSpeciesId = speciesId;
     localStorage.setItem(`last_species_${this.currentDomain}`, speciesId);
 
+    // Sync segmented button highlight & ARIA state
+    document.querySelectorAll("#speciesSegmentedControl .btn-seg").forEach((btn) => {
+      const isMatch = btn.getAttribute("data-species") === speciesId;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-selected", isMatch ? "true" : "false");
+    });
+
     // Update URL query param without full page reload
     const newUrl = new URL(window.location.href);
     newUrl.searchParams.set("species", speciesId);
@@ -655,6 +811,13 @@ class FarmDashboardController {
     if (commonNameEl) commonNameEl.textContent = detail.common_name;
     if (sciNameEl) sciNameEl.textContent = detail.scientific_name || "Commercial Cultivar";
     if (purposeEl) purposeEl.textContent = detail.primary_purpose || "Agricultural Production";
+
+    const unitTextEl = document.getElementById("farmUnitText");
+    if (unitTextEl && detail.common_name) {
+      if (this.currentDomain === "poultry") unitTextEl.textContent = `Unit #2 • ${detail.common_name} Shed`;
+      else if (this.currentDomain === "aquaculture") unitTextEl.textContent = `Unit #1 • ${detail.common_name} Pond`;
+      else if (this.currentDomain === "mushroom") unitTextEl.textContent = `Unit #3 • ${detail.common_name} Room`;
+    }
 
     // Growth Stages Timeline
     const stagesContainer = document.getElementById("growthStagesList");
@@ -719,6 +882,8 @@ class FarmDashboardController {
 
   async refreshSpeciesTelemetry() {
     if (!this.currentSpeciesId) return;
+    if (this._isRefreshingSpecies) return;
+    this._isRefreshingSpecies = true;
 
     try {
       const farmUnitId = this.getDefaultFarmUnitId();
@@ -745,22 +910,27 @@ class FarmDashboardController {
       const modeTextEl = document.getElementById("telemetryModeText");
 
       if (readings.length > 0) {
-        const latestTs = readings.reduce((max, r) => (new Date(r.recorded_at) > new Date(max) ? r.recorded_at : max), readings[0].recorded_at);
+        const parseTs = (ts) => (window.FarmAPI.parseUtcDate(ts)?.getTime() || 0);
+        const latestTs = readings.reduce((max, r) => (parseTs(r.recorded_at) > parseTs(max) ? r.recorded_at : max), readings[0].recorded_at);
         if (freshnessEl) {
           freshnessEl.textContent = `Latest: ${window.FarmAPI.formatRelativeTime(latestTs)}`;
         }
 
         const hwReadings = readings.filter(
-          (r) => (r.source_type || "").toLowerCase() === "hardware" && !r.is_simulated
+          (r) =>
+            ((r.source_type || "").toLowerCase() === "hardware" ||
+              (r.source_type || "").toLowerCase() === "ambient_proxy") &&
+            !r.is_simulated &&
+            !r.is_unavailable
         );
 
         if (modeBadgeEl && modePillEl && modeTextEl) {
           if (hwReadings.length > 0) {
             const latestHwTs = hwReadings.reduce(
-              (max, r) => (new Date(r.recorded_at) > new Date(max) ? r.recorded_at : max),
+              (max, r) => (parseTs(r.recorded_at) > parseTs(max) ? r.recorded_at : max),
               hwReadings[0].recorded_at
             );
-            const ageSec = Math.floor((Date.now() - new Date(latestHwTs).getTime()) / 1000);
+            const ageSec = Math.max(0, Math.floor((Date.now() - parseTs(latestHwTs)) / 1000));
             if (ageSec <= 180) {
               modeBadgeEl.className = "header-badge hardware";
               modePillEl.style.backgroundColor = "var(--status-good)";
@@ -800,31 +970,11 @@ class FarmDashboardController {
       if (this.currentDomain === "poultry") {
         const tItem = readings.find((r) => r.parameter_id === "indoor_temperature");
         const rhItem = readings.find((r) => r.parameter_id === "relative_humidity");
-        const valHeroT = document.getElementById("valHeroTemp");
-        const valHeroRH = document.getElementById("valHeroRH");
-        const badgeHeroT = document.getElementById("badgeHeroTempProv");
-        const badgeHeroRH = document.getElementById("badgeHeroRHProv");
-        const freshHeroT = document.getElementById("freshnessHeroTemp");
-        const freshHeroRH = document.getElementById("freshnessHeroRH");
+        const nh3Item = readings.find((r) => r.parameter_id === "ammonia_ppm");
 
-        if (tItem && valHeroT) {
-          valHeroT.textContent = window.FarmAPI.formatNumber(tItem.numeric_value);
-          if (freshHeroT) freshHeroT.textContent = window.FarmAPI.formatRelativeTime(tItem.recorded_at);
-          if (badgeHeroT) {
-            const isHw = (tItem.source_type || "").toLowerCase() === "hardware" && !tItem.is_simulated;
-            badgeHeroT.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
-            badgeHeroT.innerHTML = `<span class="dot"></span>${isHw ? "Hardware" : "Simulated"}`;
-          }
-        }
-        if (rhItem && valHeroRH) {
-          valHeroRH.textContent = window.FarmAPI.formatNumber(rhItem.numeric_value);
-          if (freshHeroRH) freshHeroRH.textContent = window.FarmAPI.formatRelativeTime(rhItem.recorded_at);
-          if (badgeHeroRH) {
-            const isHw = (rhItem.source_type || "").toLowerCase() === "hardware" && !rhItem.is_simulated;
-            badgeHeroRH.className = `badge-prov ${isHw ? "hardware" : "simulated"}`;
-            badgeHeroRH.innerHTML = `<span class="dot"></span>${isHw ? "Hardware" : "Simulated"}`;
-          }
-        }
+        this.applyHeroTileState("cardPoultryHeroTemp", "valHeroTemp", "badgeHeroTempProv", "freshnessHeroTemp", tItem);
+        this.applyHeroTileState("cardPoultryHeroRH", "valHeroRH", "badgeHeroRHProv", "freshnessHeroRH", rhItem);
+        this.applyHeroTileState("cardPoultryHeroAmmonia", "valHeroAmmonia", "badgeHeroAmmoniaProv", "freshnessHeroAmmonia", nh3Item);
 
         // Heat stress calculation from NRC THI formula
         const pillStress = document.getElementById("poultryStressPill");
@@ -890,20 +1040,78 @@ class FarmDashboardController {
         const rh = readings.find((r) => r.parameter_id === "relative_humidity");
         const moist = readings.find((r) => r.parameter_id === "substrate_moisture_index");
         const aqi = readings.find((r) => r.parameter_id === "air_quality_index");
+        const co2 = readings.find((r) => r.parameter_id === "co2_ppm");
 
-        const elT = document.getElementById("valMushroomTemp");
-        const elRH = document.getElementById("valMushroomRH");
-        const elM = document.getElementById("valMushroomMoist");
-        const elA = document.getElementById("valMushroomAQI");
-
-        if (elT && t) elT.textContent = window.FarmAPI.formatNumber(t.numeric_value);
-        if (elRH && rh) elRH.textContent = window.FarmAPI.formatNumber(rh.numeric_value);
-        if (elM && moist) elM.textContent = window.FarmAPI.formatNumber(moist.numeric_value);
-        if (elA && aqi) elA.textContent = window.FarmAPI.formatNumber(aqi.numeric_value);
+        this.applyHeroTileState("cardMushroomTemp", "valMushroomTemp", "badgeMushroomTempProv", null, t);
+        this.applyHeroTileState("cardMushroomRH", "valMushroomRH", "badgeMushroomRHProv", null, rh);
+        this.applyHeroTileState("cardMushroomMoist", "valMushroomMoist", "badgeMushroomMoistProv", null, moist);
+        this.applyHeroTileState("cardMushroomAQI", "valMushroomAQI", "badgeMushroomAQIProv", null, aqi);
+        this.applyHeroTileState("cardMushroomCO2", "valMushroomCO2", "badgeMushroomCO2Prov", null, co2);
       }
 
       // Render Dynamic KPI Parameter Cards
       this.renderKPIParameterCards(readings);
+
+      // Render Alert-First Domain Health Summary, Active Alerts & Recommended Actions
+      const [domainAlertsRes, hwStatus, healthRes] = await Promise.all([
+        window.FarmAPI.getAlerts({ domain: this.currentDomain, limit: 100 }).catch(() => ({ alerts: [] })),
+        window.FarmAPI.getHardwareStatus().catch(() => null),
+        window.FarmAPI.getHealth().catch(() => null),
+      ]);
+      if (window.StatusCluster) {
+        window.StatusCluster.update(healthRes, readings);
+      }
+      const sortedDomainAlerts = this._sortAlertsByPriority(domainAlertsRes.alerts || []);
+      this.renderFarmHealthSummary({
+        scope: "domain",
+        readings,
+        alerts: sortedDomainAlerts,
+        hwStatus,
+      });
+      this.renderPriorityAlertsPanel(
+        "domainAlertsContainer",
+        sortedDomainAlerts.filter((a) => a.status !== "resolved").length
+          ? sortedDomainAlerts.filter((a) => a.status !== "resolved")
+          : sortedDomainAlerts.slice(0, 4),
+        `No active or recent alerts for ${this.currentDomain}. Current thresholds are in safe range.`
+      );
+      this.renderRecommendedActionsPanel("domainRecommendedActions", sortedDomainAlerts);
+
+      // Update Aquaculture Parameter Availability Matrix dynamically from live readings
+      const aquaMatrixBody = document.getElementById("aquaParamMatrixBody");
+      if (aquaMatrixBody && this.currentDomain === "aquaculture") {
+        const matrixParams = ["water_temperature", "dissolved_oxygen", "ph_level", "turbidity_ntu", "ammonia_mg_l"];
+        const rowsHtml = matrixParams
+          .map((pid) => {
+            const item = readings.find((r) => r.parameter_id === pid);
+            const prov = this.getProvenanceDisplay(item);
+            const label = window.FarmAPI.getParameterLabel(pid);
+            const valText =
+              item && item.numeric_value !== null && !item.is_unavailable
+                ? `Reading Active (${window.FarmAPI.formatNumber(item.numeric_value)} ${item.unit || ""})`
+                : "Unavailable • Awaiting reading";
+            const statusColor = prov.isUnavailable ? "var(--warn)" : "var(--ok)";
+            return `
+              <tr>
+                <td><b>${this._escapeHtml(label)}</b></td>
+                <td><span class="method-tag">${prov.isProxy ? "Hardware Pin GPIO 4 (Proxy)" : "Configured"}</span></td>
+                <td><span class="badge-prov ${prov.badgeClass}">${this._escapeHtml(prov.badgeText)}</span></td>
+                <td><span style="color:${statusColor}; font-weight:500;">${this._escapeHtml(valText)}</span></td>
+              </tr>
+            `;
+          })
+          .join("");
+        aquaMatrixBody.innerHTML =
+          rowsHtml +
+          `
+            <tr>
+              <td><b>DS18B20 Submerged Probe</b></td>
+              <td><span class="method-tag">Hardware Pin GPIO 18</span></td>
+              <td><span class="badge-prov" style="border-style:dashed;">Unavailable</span></td>
+              <td><span style="color:var(--warn); font-weight:500;">Unavailable &bull; Awaiting detection / Not reporting</span></td>
+            </tr>
+          `;
+      }
 
       // Render Historical Trends Chart
       await this.refreshHistoricalTrends();
@@ -915,6 +1123,8 @@ class FarmDashboardController {
       await this.refreshWeatherDifferential();
     } catch (err) {
       console.error("Failed to refresh species telemetry:", err);
+    } finally {
+      this._isRefreshingSpecies = false;
     }
   }
 
@@ -1017,6 +1227,65 @@ class FarmDashboardController {
 
       if (!pred) return;
 
+      // Update visible Assessment Card elements (#aiRiskPill, #aiMethodTag, #aiStatusExplanation)
+      const aiRiskPill = document.getElementById("aiRiskPill");
+      const aiMethodTag = document.getElementById("aiMethodTag");
+      const aiStatusExp = document.getElementById("aiStatusExplanation");
+      const speciesNameDisplay = (this.currentSpeciesDetail?.common_name || this.currentSpeciesId || "").replace(/_/g, " ");
+
+      if (aiRiskPill) {
+        aiRiskPill.className = "risk-pill";
+        const rl = (pred.risk_level || "low").toLowerCase();
+        if (rl === "critical" || rl === "high") aiRiskPill.classList.add("high");
+        else if (rl === "medium" || rl === "moderate" || rl === "warning") aiRiskPill.classList.add("moderate");
+        else if (pred.evaluation_type === "model_unavailable" || pred.evaluation_type === "insufficient_features") aiRiskPill.classList.add("moderate");
+        else aiRiskPill.classList.add("low");
+        aiRiskPill.textContent = pred.prediction_label || (pred.evaluation_type === "model_unavailable" ? "Baseline Thresholds" : "Evaluated");
+      }
+
+      if (aiMethodTag) {
+        if (pred.method_type === "threshold_demo") {
+          aiMethodTag.textContent = `Threshold demo: ${pred.model_id}`;
+        } else if (pred.method_type === "rule_based" || pred.evaluation_type === "rule_engine") {
+          aiMethodTag.textContent = `Rule-based: ${pred.model_id || "Biological Envelope Suitability"}`;
+        } else if (pred.method_type === "direct_formula" || pred.evaluation_type === "direct_formula") {
+          aiMethodTag.textContent = `Direct formula: ${pred.model_id || "NRC Analytical THI"}`;
+        } else if (pred.method_type === "trained_ml" || pred.evaluation_type === "ml_model") {
+          aiMethodTag.textContent = `Trained ML: ${pred.model_id}`;
+        } else {
+          aiMethodTag.textContent =
+            this.currentDomain === "aquaculture"
+              ? `Threshold demo: species threshold profile (${speciesNameDisplay})`
+              : `Envelope guard: ${speciesNameDisplay}`;
+        }
+      }
+
+      if (aiStatusExp) {
+        if (this.currentDomain === "aquaculture") {
+          const wt = features["water_temperature"];
+          const dO = features["dissolved_oxygen"];
+          const wtTxt = wt !== undefined && wt !== null ? `${window.FarmAPI.formatNumber(wt)} °C` : "—";
+          const doTxt = dO !== undefined && dO !== null ? `${window.FarmAPI.formatNumber(dO)} mg/L` : "—";
+          if (pred.evaluation_type === "model_unavailable" || pred.evaluation_type === "insufficient_features") {
+            aiStatusExp.textContent = `${speciesNameDisplay}: Water temp proxy ${wtTxt}, Dissolved O₂ ${doTxt}. Evaluated via species threshold monitoring (${pred.status_message || "No trained ML model required"}).`;
+          } else {
+            aiStatusExp.textContent = `${speciesNameDisplay}: Water temperature (${wtTxt}) and dissolved oxygen (${doTxt}) — ${pred.status_message || pred.prediction_label}.`;
+          }
+        } else if (this.currentDomain === "mushroom") {
+          const tVal = features["indoor_temperature"];
+          const rhVal = features["relative_humidity"];
+          const tTxt = tVal !== undefined && tVal !== null ? `${window.FarmAPI.formatNumber(tVal)} °C` : "—";
+          const rhTxt = rhVal !== undefined && rhVal !== null ? `${window.FarmAPI.formatNumber(rhVal)} %` : "—";
+          if (pred.evaluation_type === "model_unavailable" || pred.evaluation_type === "insufficient_features") {
+            aiStatusExp.textContent = `${speciesNameDisplay}: Room temperature (${tTxt}) and relative humidity (${rhTxt}). ${pred.status_message || "Monitored against documented mycological thresholds."}`;
+          } else {
+            aiStatusExp.textContent = `${speciesNameDisplay}: Room temperature (${tTxt}) and relative humidity (${rhTxt}) — ${pred.status_message || pred.prediction_label}.`;
+          }
+        } else if (pred.status_message) {
+          aiStatusExp.textContent = `${speciesNameDisplay}: ${pred.status_message}`;
+        }
+      }
+
       // Update Header Badges with explicit method transparency
       if (badgeEl) {
         if (pred.method_type === "direct_formula" || pred.evaluation_type === "direct_formula") {
@@ -1089,11 +1358,11 @@ class FarmDashboardController {
 
       const warningsHtml = uniqueWarnings.length
         ? uniqueWarnings.map((w) => {
-            const alertKey = `${this.currentSpeciesId}_${w.parameter}_${w.severity}`.replace(/[^a-zA-Z0-9_]/g, "_");
-            const isAck = this.acknowledgedAlerts.has(alertKey);
-            const sevBadge = w.severity === "critical" ? "badge-danger" : (w.severity === "warning" ? "badge-warn" : "badge-hardware");
+          const alertKey = `${this.currentSpeciesId}_${w.parameter}_${w.severity}`.replace(/[^a-zA-Z0-9_]/g, "_");
+          const isAck = this.acknowledgedAlerts.has(alertKey);
+          const sevBadge = w.severity === "critical" ? "badge-danger" : (w.severity === "warning" ? "badge-warn" : "badge-hardware");
 
-            return `
+          return `
               <div class="ai-warning-card ${w.severity} ${isAck ? "alert-item-acknowledged" : ""}" id="alertCard_${alertKey}">
                 <div class="ai-warning-title-row">
                   <span>${w.severity === "critical" ? "🚨" : "⚠️"} ${w.condition}</span>
@@ -1119,7 +1388,7 @@ class FarmDashboardController {
                 </div>
               </div>
             `;
-          }).join("")
+        }).join("")
         : `<div style="font-size: 0.8rem; color: #34d399; padding: 0.75rem; background: rgba(16,185,129,0.06); border-radius: var(--radius-sm); border: 1px solid rgba(16,185,129,0.2);">
             ✅ All evaluated parameters align with optimal bioclimatic envelopes. No adverse stress predicted.
           </div>`;
@@ -1161,70 +1430,209 @@ class FarmDashboardController {
     }
   }
 
+  /**
+   * Maps a telemetry item into consistent UI provenance classes and labels:
+   * Hardware Live, Stale Hardware, Ambient Temperature Proxy, Prototype Data (Simulated), Unavailable.
+   */
+  getProvenanceDisplay(item) {
+    if (!item || item.numeric_value === null || item.is_unavailable === true) {
+      const isDS18B = item?.parameter_id === "water_temperature";
+      return {
+        isUnavailable: true,
+        isProxy: false,
+        isHw: false,
+        isSim: false,
+        isStale: true,
+        badgeClass: isDS18B ? "unconnected" : "",
+        badgeText: isDS18B ? "NOT CONNECTED" : "Unavailable",
+        cardClass: "metric-card unavailable",
+        relTime: "—",
+      };
+    }
+
+    const src = (item.source_type || "").toLowerCase();
+    const isProxy = Boolean(item.is_proxy) || src === "ambient_proxy";
+    const isHw = src === "hardware" && !item.is_simulated;
+    const isStale = Boolean(item.is_stale);
+    const relTime = window.FarmAPI.formatRelativeTime(item.recorded_at);
+
+    if (isProxy) {
+      return {
+        isUnavailable: false,
+        isProxy: true,
+        isHw: false,
+        isSim: false,
+        isStale: false,
+        badgeClass: "proxy",
+        badgeText: item.proxy_label || "Ambient Temperature Proxy",
+        cardClass: "metric-card proxy",
+        relTime,
+      };
+    }
+
+    if (isHw) {
+      return {
+        isUnavailable: false,
+        isProxy: false,
+        isHw: true,
+        isSim: false,
+        isStale,
+        badgeClass: isStale ? "stale" : "hardware",
+        badgeText: isStale ? "Stale Hardware" : "Hardware Live",
+        cardClass: isStale ? "metric-card stale" : "metric-card",
+        relTime,
+      };
+    }
+
+    return {
+      isUnavailable: false,
+      isProxy: false,
+      isHw: false,
+      isSim: true,
+      isStale: false,
+      badgeClass: "simulated",
+      badgeText: "Prototype Data (Simulated)",
+      cardClass: "metric-card simulated",
+      relTime,
+    };
+  }
+
+  /**
+   * Shared helper to update static hero/sensor tiles cleanly across Poultry and Mushroom pages.
+   */
+  applyHeroTileState(cardId, valId, badgeId, freshId, item) {
+    const cardEl = cardId ? document.getElementById(cardId) : null;
+    const valEl = valId ? document.getElementById(valId) : null;
+    const badgeEl = badgeId ? document.getElementById(badgeId) : null;
+    const freshEl = freshId
+      ? document.getElementById(freshId)
+      : cardEl?.querySelector(".metric-footer .num") || cardEl?.querySelector(".metric-footer span:last-child");
+
+    const prov = this.getProvenanceDisplay(item);
+    if (cardEl) {
+      const isHero = cardEl.classList.contains("hero");
+      cardEl.className = `${prov.cardClass}${isHero ? " hero" : ""}`;
+    }
+    if (valEl) {
+      valEl.textContent = prov.isUnavailable ? "Unavailable" : window.FarmAPI.formatNumber(item.numeric_value);
+      valEl.style.fontSize = prov.isUnavailable ? "18px" : "";
+    }
+    if (badgeEl) {
+      badgeEl.className = `badge-prov ${prov.badgeClass}`;
+      badgeEl.innerHTML = `<span class="dot"></span>${prov.badgeText}`;
+    }
+    if (freshEl) {
+      freshEl.textContent = prov.isUnavailable ? "—" : (prov.isStale ? `Recorded ${prov.relTime}` : prov.relTime);
+    }
+  }
+
   renderKPIParameterCards(readings) {
     const container = document.getElementById("parameterKpiGrid");
     if (!container) return;
 
-    const availableParams = this.currentSpeciesDetail?.available_parameters || [];
-    if (!availableParams.length && !readings.length) {
-      container.innerHTML = `<div class="chart-empty-state"><p>No parameters configured for this species.</p></div>`;
-      return;
-    }
+    // Domain-wise standardized parameter catalogues (Section 2 of requirements)
+    const domainCatalogue = {
+      aquaculture: [
+        { id: "water_temperature", label: "Water Temperature", unit: "°C", basis: "Submerged probe" },
+        { id: "dissolved_oxygen", label: "Dissolved Oxygen", unit: "mg/L", basis: "Luminescent / Galvanic probe" },
+        { id: "ph_level", label: "pH Level", unit: "pH", basis: "Glass electrode" },
+        { id: "turbidity_ntu", label: "Turbidity", unit: "NTU", basis: "Optical 90° scattering" },
+        { id: "ammonia_mg_l", label: "Ammonia (Toxic NH₃)", unit: "mg/L", basis: "Unionized toxic NH3 basis (temperature & pH dependent)" },
+      ],
+      poultry: [
+        { id: "indoor_temperature", label: "Shed Temperature", unit: "°C", basis: "DHT22 / SHT31 sensor" },
+        { id: "relative_humidity", label: "Relative Humidity", unit: "%", basis: "Capacitive hygrometer" },
+        { id: "ammonia_ppm", label: "Ammonia (NH₃)", unit: "ppm", basis: "Electrochemical / MQ sensor" },
+      ],
+      mushroom: [
+        { id: "indoor_temperature", label: "Air Temperature", unit: "°C", basis: "Ambient probe" },
+        { id: "relative_humidity", label: "Relative Humidity", unit: "%", basis: "Capacitive hygrometer" },
+        { id: "substrate_moisture_index", label: "Substrate Moisture", unit: "idx", basis: "Capacitive probe (uncalibrated relative index)" },
+        { id: "air_quality_index", label: "Air Quality (MQ-135)", unit: "idx", basis: "MQ-135 relative gas index (uncalibrated)" },
+        { id: "co2_ppm", label: "Carbon Dioxide (CO₂)", unit: "ppm", basis: "NDIR optical CO2 sensor" },
+      ],
+    };
 
+    const domainParams = domainCatalogue[this.currentDomain] || [];
     const readingMap = {};
-    readings.forEach((r) => {
+    (readings || []).forEach((r) => {
       readingMap[r.parameter_id] = r;
     });
 
-    const allParamKeys = Array.from(new Set([...availableParams, ...Object.keys(readingMap)]));
+    let targetParams = domainParams;
+    if (!targetParams.length) {
+      const availableParams = this.currentSpeciesDetail?.available_parameters || [];
+      const allKeys = Array.from(new Set([...availableParams, ...Object.keys(readingMap)]));
+      targetParams = allKeys.map((k) => ({
+        id: k,
+        label: window.FarmAPI.getParameterLabel(k),
+        unit: readingMap[k]?.unit || "",
+      }));
+    }
 
-    container.innerHTML = allParamKeys
-      .map((paramId) => {
-        const item = readingMap[paramId];
-        const paramLabel = window.FarmAPI.getParameterLabel(paramId).toUpperCase();
-        const isDs18b20 = paramId === "water_temperature" && this.currentDomain === "mushroom" || paramId === "substrate_temperature";
-        const isIndex = paramId === "substrate_moisture_index" || paramId === "air_quality_index";
+    container.innerHTML = targetParams
+      .map((param) => {
+        const item = readingMap[param.id];
+        const isUnavailable = !item || item.numeric_value === null || item.is_unavailable === true;
+        const isIndex = param.id === "substrate_moisture_index" || param.id === "air_quality_index";
+        const paramLabel = (param.label || window.FarmAPI.getParameterLabel(param.id)).toUpperCase();
 
-        if (!item || (isDs18b20 && (item.numeric_value === null || item.is_unavailable))) {
+        if (isUnavailable) {
+          const isDS18B = param.id === "water_temperature";
+          const unavailBadge = isDS18B ? "NOT CONNECTED" : "Unavailable";
+          const unavailBody = isDS18B
+            ? "DS18B20 probe not connected (requires 4.7k-ohm pull-up)"
+            : "Physical sensor not installed";
+          const unavailFooter = isDS18B ? "Hardware probe unavailable" : "Awaiting hardware";
+
           return `
-            <div class="metric-card unavailable" data-testid="metric-${paramId}">
+            <div class="metric-card unavailable" data-testid="metric-${param.id}">
               <div class="metric-header">
                 <span class="metric-label">${paramLabel}</span>
-                <span class="badge-prov"><span class="dot"></span>Unavailable</span>
+                <span class="badge-prov ${isDS18B ? 'unconnected' : ''}"><span class="dot"></span>${unavailBadge}</span>
               </div>
               <div class="metric-body" style="min-height:36px; align-items:center;">
-                <span style="font-size:13px; color:var(--text-3); font-weight:500;">
-                  ${isDs18b20 ? "Awaiting detection / Not reporting" : "Sensor not detected"}
+                <span style="font-size:12px; color:var(--text-3); font-weight:500;">
+                  ${unavailBody}
                 </span>
               </div>
               <div class="metric-footer">
-                <span>${isDs18b20 ? "GPIO 18 probe not detected" : "No telemetry"}</span>
+                <span>${unavailFooter}</span>
                 <span>—</span>
               </div>
             </div>
           `;
         }
 
-        const isSim = item.is_simulated || (item.source_type || "").toLowerCase() === "simulation";
-        const isHw = (item.source_type || "").toLowerCase() === "hardware" && !item.is_simulated;
-        const relTime = window.FarmAPI.formatRelativeTime(item.recorded_at);
+        const prov = this.getProvenanceDisplay(item);
+        const relTime = prov.relTime;
+        const provClass = prov.badgeClass;
+        const provText = prov.badgeText;
+        const cardClass = prov.cardClass;
+        const displayLabel = prov.isProxy ? "AMBIENT TEMPERATURE PROXY" : paramLabel;
 
-        let provClass = isHw ? "hardware" : "simulated";
-        let provText = isHw ? "Hardware" : "Simulated";
-        let cardClass = isSim ? "metric-card simulated" : "metric-card";
-
-        // Unit adjustment for indexes (strictly idx with Uncalibrated tag)
-        let unitText = item.unit || "";
+        let unitText = item.unit || param.unit || "";
         let uncalibratedTag = "";
         if (isIndex) {
           unitText = "idx";
           uncalibratedTag = `<span class="badge-prov uncalibrated" style="font-size:10px; margin-left:6px;">Uncalibrated</span>`;
         }
+        let staleTag = "";
+        if (prov.isHw && prov.isStale) {
+          staleTag = `<span class="badge-prov stale" style="font-size:10px; margin-left:6px;" title="ESP32 hardware reading older than 180s">Stale</span>`;
+        }
+
+        let basisNote = "";
+        if (prov.isProxy) {
+          basisNote = `<span style="font-size:10px; color:var(--text-3); display:block; margin-top:2px;">${item.sensor_note || "DS18B20 (GPIO 18): Not Connected · Live DHT11 proxy"}</span>`;
+        } else if (param.id === "ammonia_mg_l") {
+          basisNote = `<span style="font-size:10px; color:var(--text-3); display:block; margin-top:2px;">Unionized toxic NH₃ basis</span>`;
+        }
 
         return `
-          <div class="${cardClass}" data-testid="metric-${paramId}">
+          <div class="${cardClass}" data-testid="metric-${param.id}">
             <div class="metric-header">
-              <span class="metric-label">${paramLabel}</span>
+              <span class="metric-label">${displayLabel}</span>
               <span class="badge-prov ${provClass}">
                 <span class="dot"></span>${provText}
               </span>
@@ -1233,10 +1641,12 @@ class FarmDashboardController {
               <span class="metric-value num">${window.FarmAPI.formatNumber(item.numeric_value)}</span>
               <span class="metric-unit">${unitText}</span>
               ${uncalibratedTag}
+              ${staleTag}
             </div>
+            ${basisNote}
             <div class="metric-footer">
-              <span>Unit #${item.farm_unit_id || 1}</span>
-              <span class="num">${relTime}</span>
+              <span>${prov.isProxy ? "DS18B20: Not Connected" : `Unit #${item.farm_unit_id || this.getDefaultFarmUnitId() || 1}`}</span>
+              <span class="num">${prov.isStale ? 'Recorded ' + relTime : relTime}</span>
             </div>
           </div>
         `;
@@ -1251,7 +1661,11 @@ class FarmDashboardController {
         rangeBtns.forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         this.selectedTimeRange = btn.getAttribute("data-range") || "24h";
-        await this.refreshHistoricalTrends();
+        if (this.currentPage === "overview") {
+          await this.refreshOverviewTrends({ autoFallbackToActive: false });
+        } else {
+          await this.refreshHistoricalTrends();
+        }
       });
     });
   }
@@ -1264,17 +1678,34 @@ class FarmDashboardController {
 
     const bounds = window.FarmAPI.computeTimeRangeDates(this.selectedTimeRange);
     const storageBadge = document.getElementById("chartStorageBadge");
+    const farmUnitId = this.getDefaultFarmUnitId();
+    const tableContainerId =
+      this.currentDomain === "aquaculture"
+        ? "aquaTableContainer"
+        : this.currentDomain === "poultry"
+          ? "poultryTableContainer"
+          : "tempTableContainer";
 
     try {
-      const historyRes = await window.FarmAPI.getTelemetryHistory({
-        farmUnitId: this.getDefaultFarmUnitId(),
+      let historyRes = await window.FarmAPI.getTelemetryHistory({
+        farmUnitId,
         speciesId: this.currentSpeciesId,
         startTime: bounds.startTime,
         endTime: bounds.endTime,
         limit: 200,
       });
 
-      const readings = historyRes?.readings || [];
+      let readings = historyRes?.readings || [];
+      // For shared physical enclosures (Poultry Unit #2 & Mushroom Unit #3), fallback to unit-wide sensor history
+      if (readings.length === 0 && this.currentDomain !== "aquaculture") {
+        historyRes = await window.FarmAPI.getTelemetryHistory({
+          farmUnitId,
+          startTime: bounds.startTime,
+          endTime: bounds.endTime,
+          limit: 200,
+        });
+        readings = historyRes?.readings || [];
+      }
 
       window.FarmCharts.renderHistoricalTimeseries("domainTimeSeriesChart", {
         domain: this.currentDomain,
@@ -1282,6 +1713,7 @@ class FarmDashboardController {
         readings: readings,
         rangeKey: this.selectedTimeRange,
         emptyContainerId: "chartEmptyState",
+        tableContainerId,
       });
 
       if (this.currentDomain === "mushroom" && document.getElementById("mushroomIndexesChart")) {
@@ -1291,6 +1723,8 @@ class FarmDashboardController {
           readings: readings,
           rangeKey: this.selectedTimeRange,
           chartType: "indexes",
+          emptyContainerId: "indexChartEmptyState",
+          tableContainerId: "indexTableContainer",
         });
       }
 
@@ -1503,59 +1937,60 @@ class FarmDashboardController {
    */
   async triggerSimulationPayload(speciesId, farmUnitId = 1, scenario = "normal") {
     const profiles = {
-      // Aquaculture (4 species)
+      // Aquaculture (4 species) — Standardized 5 parameters
       tilapia: [
         { parameter_id: "water_temperature", unit: "°C", normal: 27.5, warning: 32.5, critical: 36.5, jitter: 0.4 },
         { parameter_id: "dissolved_oxygen", unit: "mg/L", normal: 5.8, warning: 4.2, critical: 2.6, jitter: 0.2 },
         { parameter_id: "ph_level", unit: "pH", normal: 7.4, warning: 8.6, critical: 9.4, jitter: 0.1 },
-        { parameter_id: "turbidity_ntu", unit: "NTU", normal: 14.5, warning: 38.0, critical: 68.0, jitter: 2.0 },
+        { parameter_id: "turbidity_ntu", unit: "NTU", normal: 18.0, warning: 38.0, critical: 68.0, jitter: 2.0 },
+        { parameter_id: "ammonia_mg_l", unit: "mg/L", normal: 0.15, warning: 0.45, critical: 0.85, jitter: 0.02 },
       ],
       rohu: [
         { parameter_id: "water_temperature", unit: "°C", normal: 28.2, warning: 32.8, critical: 36.0, jitter: 0.4 },
         { parameter_id: "dissolved_oxygen", unit: "mg/L", normal: 6.2, warning: 4.5, critical: 2.8, jitter: 0.2 },
         { parameter_id: "ph_level", unit: "pH", normal: 7.8, warning: 8.7, critical: 9.2, jitter: 0.1 },
-        { parameter_id: "turbidity_secchi", unit: "cm", normal: 28.0, warning: 18.0, critical: 11.0, jitter: 1.5 },
+        { parameter_id: "turbidity_ntu", unit: "NTU", normal: 20.0, warning: 42.0, critical: 72.0, jitter: 1.5 },
+        { parameter_id: "ammonia_mg_l", unit: "mg/L", normal: 0.12, warning: 0.42, critical: 0.80, jitter: 0.02 },
       ],
       catla: [
         { parameter_id: "water_temperature", unit: "°C", normal: 28.5, warning: 33.2, critical: 36.5, jitter: 0.4 },
         { parameter_id: "dissolved_oxygen", unit: "mg/L", normal: 6.5, warning: 4.6, critical: 2.7, jitter: 0.2 },
         { parameter_id: "ph_level", unit: "pH", normal: 7.9, warning: 8.8, critical: 9.3, jitter: 0.1 },
-        { parameter_id: "turbidity_secchi", unit: "cm", normal: 30.0, warning: 19.0, critical: 10.0, jitter: 1.5 },
+        { parameter_id: "turbidity_ntu", unit: "NTU", normal: 19.0, warning: 40.0, critical: 70.0, jitter: 1.5 },
+        { parameter_id: "ammonia_mg_l", unit: "mg/L", normal: 0.10, warning: 0.40, critical: 0.78, jitter: 0.02 },
       ],
       common_carp: [
         { parameter_id: "water_temperature", unit: "°C", normal: 23.5, warning: 29.5, critical: 34.0, jitter: 0.4 },
         { parameter_id: "dissolved_oxygen", unit: "mg/L", normal: 5.4, warning: 3.8, critical: 2.2, jitter: 0.2 },
         { parameter_id: "ph_level", unit: "pH", normal: 7.3, warning: 8.6, critical: 9.1, jitter: 0.1 },
         { parameter_id: "turbidity_ntu", unit: "NTU", normal: 24.0, warning: 52.0, critical: 85.0, jitter: 2.5 },
+        { parameter_id: "ammonia_mg_l", unit: "mg/L", normal: 0.18, warning: 0.48, critical: 0.88, jitter: 0.02 },
       ],
-      // Poultry (4 species)
+      // Poultry (4 species) — Standardized 3 parameters
       broiler_chicken: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 22.5, warning: 28.5, critical: 34.5, jitter: 0.4 },
         { parameter_id: "relative_humidity", unit: "%", normal: 62.0, warning: 76.0, critical: 86.0, jitter: 1.5 },
-        { parameter_id: "ammonia_ppm", unit: "ppm", normal: 8.5, warning: 19.5, critical: 32.0, jitter: 1.0 },
-        { parameter_id: "air_quality_index", unit: "index", normal: 145.0, warning: 240.0, critical: 380.0, jitter: 5.0 },
+        { parameter_id: "ammonia_ppm", unit: "ppm", normal: 12.0, warning: 22.0, critical: 35.0, jitter: 1.0 },
       ],
       layer_chicken: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 21.0, warning: 28.0, critical: 34.0, jitter: 0.4 },
         { parameter_id: "relative_humidity", unit: "%", normal: 58.0, warning: 74.0, critical: 84.0, jitter: 1.5 },
-        { parameter_id: "light_intensity", unit: "lux", normal: 25.0, warning: 8.0, critical: 2.0, jitter: 1.0 },
-        { parameter_id: "air_quality_index", unit: "index", normal: 160.0, warning: 235.0, critical: 360.0, jitter: 5.0 },
+        { parameter_id: "ammonia_ppm", unit: "ppm", normal: 11.0, warning: 21.0, critical: 33.0, jitter: 1.0 },
       ],
       country_chicken_desi: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 25.0, warning: 32.5, critical: 38.0, jitter: 0.5 },
         { parameter_id: "relative_humidity", unit: "%", normal: 55.0, warning: 72.0, critical: 82.0, jitter: 1.5 },
-        { parameter_id: "air_quality_index", unit: "index", normal: 85.0, warning: 185.0, critical: 320.0, jitter: 4.0 },
+        { parameter_id: "ammonia_ppm", unit: "ppm", normal: 10.0, warning: 20.0, critical: 30.0, jitter: 1.0 },
       ],
       turkey: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 19.5, warning: 26.5, critical: 33.0, jitter: 0.4 },
         { parameter_id: "relative_humidity", unit: "%", normal: 59.0, warning: 75.0, critical: 85.0, jitter: 1.5 },
-        { parameter_id: "air_quality_index", unit: "index", normal: 130.0, warning: 220.0, critical: 350.0, jitter: 5.0 },
+        { parameter_id: "ammonia_ppm", unit: "ppm", normal: 13.0, warning: 23.0, critical: 34.0, jitter: 1.0 },
       ],
-      // Mushroom (4 species)
+      // Mushroom (4 species) — Standardized 5 parameters
       oyster_mushroom: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 20.5, warning: 26.5, critical: 32.0, jitter: 0.3 },
         { parameter_id: "relative_humidity", unit: "%", normal: 88.5, warning: 73.0, critical: 58.0, jitter: 1.0 },
-        { parameter_id: "substrate_temperature", unit: "°C", normal: 21.8, warning: 27.5, critical: 33.5, jitter: 0.3 },
         { parameter_id: "substrate_moisture_index", unit: "index", normal: 68.0, warning: 54.0, critical: 42.0, jitter: 1.0 },
         { parameter_id: "air_quality_index", unit: "index", normal: 110.0, warning: 220.0, critical: 350.0, jitter: 5.0 },
         { parameter_id: "co2_ppm", unit: "ppm", normal: 740.0, warning: 1450.0, critical: 2400.0, jitter: 20.0 },
@@ -1563,18 +1998,22 @@ class FarmDashboardController {
       button_mushroom: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 16.5, warning: 21.5, critical: 26.5, jitter: 0.3 },
         { parameter_id: "relative_humidity", unit: "%", normal: 87.0, warning: 74.0, critical: 60.0, jitter: 1.0 },
-        { parameter_id: "substrate_temperature", unit: "°C", normal: 18.0, warning: 23.5, critical: 29.0, jitter: 0.3 },
+        { parameter_id: "substrate_moisture_index", unit: "index", normal: 70.0, warning: 55.0, critical: 40.0, jitter: 1.0 },
+        { parameter_id: "air_quality_index", unit: "index", normal: 95.0, warning: 210.0, critical: 330.0, jitter: 5.0 },
         { parameter_id: "co2_ppm", unit: "ppm", normal: 980.0, warning: 1850.0, critical: 2900.0, jitter: 25.0 },
       ],
       milky_mushroom: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 31.5, warning: 24.0, critical: 18.5, jitter: 0.4 },
         { parameter_id: "relative_humidity", unit: "%", normal: 82.5, warning: 68.0, critical: 52.0, jitter: 1.0 },
-        { parameter_id: "substrate_temperature", unit: "°C", normal: 30.5, warning: 23.0, critical: 18.0, jitter: 0.3 },
+        { parameter_id: "substrate_moisture_index", unit: "index", normal: 72.0, warning: 56.0, critical: 44.0, jitter: 1.0 },
+        { parameter_id: "air_quality_index", unit: "index", normal: 105.0, warning: 215.0, critical: 340.0, jitter: 5.0 },
+        { parameter_id: "co2_ppm", unit: "ppm", normal: 800.0, warning: 1550.0, critical: 2500.0, jitter: 20.0 },
       ],
       shiitake: [
         { parameter_id: "indoor_temperature", unit: "°C", normal: 18.0, warning: 24.5, critical: 30.0, jitter: 0.3 },
         { parameter_id: "relative_humidity", unit: "%", normal: 84.0, warning: 70.0, critical: 55.0, jitter: 1.0 },
-        { parameter_id: "substrate_temperature", unit: "°C", normal: 19.0, warning: 25.5, critical: 31.0, jitter: 0.3 },
+        { parameter_id: "substrate_moisture_index", unit: "index", normal: 69.0, warning: 53.0, critical: 41.0, jitter: 1.0 },
+        { parameter_id: "air_quality_index", unit: "index", normal: 100.0, warning: 205.0, critical: 325.0, jitter: 5.0 },
         { parameter_id: "co2_ppm", unit: "ppm", normal: 820.0, warning: 1650.0, critical: 2600.0, jitter: 20.0 },
       ],
     };
@@ -1605,6 +2044,332 @@ class FarmDashboardController {
     return window.FarmAPI.ingestTelemetry(payload);
   }
 
+  // ============================================================================
+  // ALERT-FIRST SUMMARY, PRIORITY ALERTS, RECOMMENDED ACTIONS & SNAPSHOT
+  // ============================================================================
+
+  _escapeHtml(str) {
+    if (str === null || str === undefined) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  _sortAlertsByPriority(alerts = []) {
+    const sevRank = { critical: 3, danger: 3, warning: 2, info: 1, information: 1 };
+    const statusRank = { active: 3, new: 3, acknowledged: 2, resolved: 1 };
+    return [...alerts].sort((a, b) => {
+      const sa = statusRank[(a.status || "active").toLowerCase()] || 0;
+      const sb = statusRank[(b.status || "active").toLowerCase()] || 0;
+      if (sa !== sb) return sb - sa;
+      const rA = sevRank[(a.severity || "info").toLowerCase()] || 0;
+      const rB = sevRank[(b.severity || "info").toLowerCase()] || 0;
+      if (rA !== rB) return rB - rA;
+      const tA = window.FarmAPI.parseUtcDate(a.triggered_at || a.created_at)?.getTime() || 0;
+      const tB = window.FarmAPI.parseUtcDate(b.triggered_at || b.created_at)?.getTime() || 0;
+      return tB - tA;
+    });
+  }
+
+  renderFarmHealthSummary({ scope = "farm", summary = null, readings = [], alerts = [], hwStatus = null } = {}) {
+    const activeAlerts = alerts.filter((a) => (a.status || "").toLowerCase() !== "resolved");
+    const critCount = activeAlerts.filter((a) => ["critical", "danger"].includes((a.severity || "").toLowerCase())).length;
+    const warnCount = activeAlerts.filter((a) => (a.severity || "").toLowerCase() === "warning").length;
+
+    let totalParams = 0;
+    let latestTs = null;
+    const considerTs = (ts) => {
+      if (!ts) return;
+      const parsed = window.FarmAPI.parseUtcDate(ts);
+      if (!parsed || isNaN(parsed.getTime())) return;
+      if (!latestTs || parsed.getTime() > latestTs.getTime()) latestTs = parsed;
+    };
+
+    if (scope === "farm" && summary && Array.isArray(summary.farm_units)) {
+      summary.farm_units.forEach((u) => {
+        (u.latest_metrics || []).forEach((m) => {
+          if (m.numeric_value !== null && !m.is_unavailable) totalParams += 1;
+          considerTs(m.recorded_at);
+        });
+      });
+    } else if (Array.isArray(readings)) {
+      readings.forEach((r) => {
+        if (r.numeric_value !== null && !r.is_unavailable) totalParams += 1;
+        considerTs(r.recorded_at);
+      });
+    }
+
+    const normalCount = Math.max(0, totalParams - Math.min(totalParams, critCount + warnCount));
+
+    const bannerEl = document.getElementById("healthOverallBanner");
+    const bannerTextEl = document.getElementById("healthOverallText");
+    if (bannerEl && bannerTextEl) {
+      bannerEl.classList.remove("critical", "warning", "healthy");
+      if (critCount > 0) {
+        bannerEl.classList.add("critical");
+        bannerTextEl.textContent = `${critCount} Critical Alert${critCount > 1 ? "s" : ""} — Immediate Action Required`;
+      } else if (warnCount > 0) {
+        bannerEl.classList.add("warning");
+        bannerTextEl.textContent = `${warnCount} Warning Condition${warnCount > 1 ? "s" : ""} — Attention Needed`;
+      } else {
+        bannerEl.classList.add("healthy");
+        bannerTextEl.textContent = scope === "farm" ? "Farm Conditions Normal — All Active Parameters Safe" : "Domain Envelope Healthy — No Active Alerts";
+      }
+    }
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    setTxt("sumCriticalCount", critCount);
+    setTxt("sumWarningCount", warnCount);
+    setTxt("sumNormalCount", normalCount);
+
+    const hwEl = document.getElementById("sumHardwareStatus");
+    const hwSubEl = document.getElementById("sumHardwareSub");
+    if (hwEl) {
+      if (hwStatus && hwStatus.is_streaming) {
+        hwEl.textContent = "Hardware Live";
+        hwEl.style.color = "var(--ok)";
+        if (hwSubEl) hwSubEl.textContent = `ESP32 • ${hwStatus.com_port || "COM3"}`;
+      } else if (hwStatus && hwStatus.node_status === "offline") {
+        hwEl.textContent = "Standby / Proto";
+        hwEl.style.color = "var(--warn)";
+        if (hwSubEl) hwSubEl.textContent = "Bridge disconnected";
+      } else {
+        hwEl.textContent = "Hybrid Mode";
+        hwEl.style.color = "var(--text)";
+        if (hwSubEl) hwSubEl.textContent = "ESP32 + Prototype";
+      }
+    }
+
+    const lastUpdateEl = document.getElementById("sumLastUpdate");
+    const lastSubEl = document.getElementById("sumLastUpdateSub");
+    if (lastUpdateEl) {
+      if (hwStatus && hwStatus.last_seen_at) {
+        const hwRel = window.FarmAPI.formatRelativeTime(hwStatus.last_seen_at);
+        lastUpdateEl.textContent = hwRel;
+        if (lastSubEl) lastSubEl.textContent = "ESP32 telemetry";
+      } else if (latestTs) {
+        lastUpdateEl.textContent = window.FarmAPI.formatRelativeTime(latestTs.toISOString());
+        if (lastSubEl) lastSubEl.textContent = "Database latest";
+      } else {
+        lastUpdateEl.textContent = "Awaiting";
+      }
+    }
+  }
+
+  renderPriorityAlertsPanel(containerId, alerts = [], emptyMessage = "No active alerts across any domain.") {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    if (!alerts || alerts.length === 0) {
+      container.innerHTML = `
+        <div class="alert-empty">
+          <svg class="icon" style="width:20px; height:20px; color:var(--ok); margin-bottom:4px;"><use href="#icon-check"></use></svg>
+          <div style="font-weight:600; color:var(--text);">${this._escapeHtml(emptyMessage)}</div>
+          <div style="font-size:12px; margin-top:2px;">All monitored microclimatic parameters remain within safe operational limits.</div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = alerts
+      .map((a) => {
+        const sev = (a.severity || "info").toLowerCase();
+        const sevClass = sev === "critical" || sev === "danger" ? "critical" : (sev === "warning" ? "warning" : "info");
+        const pillClass = sevClass === "critical" ? "high" : (sevClass === "warning" ? "moderate" : "low");
+        const sevLabel = sevClass === "critical" ? "Critical" : (sevClass === "warning" ? "Warning" : "Info");
+        const rawStatus = (a.status || "active").toLowerCase();
+        const statusLabel = rawStatus === "active" ? "New" : rawStatus;
+        const speciesName = (a.species_id || "").replace(/_/g, " ");
+        const paramName = a.parameter_name || window.FarmAPI.getParameterLabel(a.parameter_id || "");
+        const relTime = window.FarmAPI.formatRelativeTime(a.triggered_at || a.created_at);
+        const isResolved = rawStatus === "resolved";
+        const isAck = rawStatus === "acknowledged";
+        const unitStr = a.unit ? ` ${this._escapeHtml(a.unit)}` : "";
+        const obsVal = a.observed_value !== null && a.observed_value !== undefined ? `${a.observed_value}${unitStr}` : "—";
+        const thrVal = a.threshold_limit !== null && a.threshold_limit !== undefined ? `${a.threshold_limit}${unitStr}` : "Policy Threshold";
+
+        return `
+          <article class="priority-alert-item severity-${sevClass}" data-alert-id="${a.id || ""}">
+            <div class="priority-alert-head">
+              <div class="priority-alert-title-row">
+                <span class="risk-pill ${pillClass}">${sevLabel}</span>
+                <strong style="font-size:14px; color:var(--text);">${this._escapeHtml(a.title || paramName)}</strong>
+                <span class="alert-status-chip ${this._escapeHtml(rawStatus)}">${this._escapeHtml(statusLabel)}</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="badge-prov ${a.is_simulated ? "simulated" : "hardware"}">
+                  <span class="dot"></span>${a.is_simulated ? "Simulated" : "Hardware Live"}
+                </span>
+                <span class="num" style="font-size:12px; color:var(--text-3);">${this._escapeHtml(relTime)}</span>
+              </div>
+            </div>
+
+            <div class="priority-alert-meta">
+              <span>Domain: <strong style="color:var(--text); text-transform:capitalize;">${this._escapeHtml(a.domain_code || "Farm")}</strong></span>
+              <span>Farm / Species: <strong style="color:var(--text); text-transform:capitalize;">Unit #${a.farm_unit_id || "—"} &bull; ${this._escapeHtml(speciesName || "General")}</strong></span>
+              <span>Parameter: <strong style="color:var(--text);">${this._escapeHtml(paramName)}</strong></span>
+              <span>Measured: <strong style="color:${sevClass === "critical" ? "var(--danger)" : (sevClass === "warning" ? "var(--warn)" : "var(--text)")};">${obsVal}</strong> (Safe Limit: ${thrVal})</span>
+            </div>
+
+            <div class="priority-alert-body">
+              <div class="priority-alert-box">
+                <div class="priority-alert-box-label">Why It Matters</div>
+                <div>${this._escapeHtml(a.reason || a.message || "Parameter breached safe threshold envelope.")}</div>
+              </div>
+              <div class="priority-alert-box action-box">
+                <div class="priority-alert-box-label">Recommended Action</div>
+                <div>${this._escapeHtml(a.action || "Inspect sensor enclosure and verify operational controls.")}</div>
+              </div>
+            </div>
+
+            <div class="priority-alert-footer">
+              <span style="font-size:11px; color:var(--text-3);">${this._escapeHtml(a.impact || "")}</span>
+              ${a.id ? `
+                <div style="display:flex; gap:8px; margin-left:auto;">
+                  ${!isResolved && !isAck ? `<button type="button" class="btn-seg btn-inline-ack" data-alert-id="${a.id}">Acknowledge</button>` : ""}
+                  ${!isResolved ? `<button type="button" class="btn-seg btn-inline-resolve" data-alert-id="${a.id}" style="background:var(--accent); color:#fff;">Mark Resolved</button>` : ""}
+                </div>
+              ` : ""}
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll(".btn-inline-ack").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await window.FarmAPI.acknowledgeAlert(btn.dataset.alertId, "Farmer Operator");
+          if (this.currentPage === "overview") await this.refreshOverviewData();
+          else await this.refreshSpeciesTelemetry();
+          await this.refreshAlertsCounter();
+        } catch (err) {
+          console.error("Acknowledge failed:", err);
+          btn.disabled = false;
+        }
+      });
+    });
+
+    container.querySelectorAll(".btn-inline-resolve").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await window.FarmAPI.resolveAlert(btn.dataset.alertId, "Farmer Operator");
+          if (this.currentPage === "overview") await this.refreshOverviewData();
+          else await this.refreshSpeciesTelemetry();
+          await this.refreshAlertsCounter();
+        } catch (err) {
+          console.error("Resolve failed:", err);
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  renderRecommendedActionsPanel(containerId, alerts = []) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    const actionable = alerts.filter((a) => (a.status || "").toLowerCase() !== "resolved");
+    if (actionable.length === 0) {
+      container.innerHTML = `
+        <div class="recommended-action-item" style="grid-column: 1 / -1;">
+          <div style="display:flex; align-items:center; gap:8px; font-weight:600; color:var(--ok); font-size:13px;">
+            <svg class="icon" style="width:16px; height:16px;"><use href="#icon-check"></use></svg>
+            <span>No Corrective Actions Needed</span>
+          </div>
+          <div style="font-size:12px; color:var(--text-2);">All currently monitored parameters are within safe ranges. Continue routine inspections and sensor checks.</div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = actionable
+      .slice(0, 6)
+      .map((a, idx) => {
+        const sev = (a.severity || "info").toLowerCase();
+        const isCrit = sev === "critical" || sev === "danger";
+        const pillClass = isCrit ? "high" : "moderate";
+        const paramName = a.parameter_name || window.FarmAPI.getParameterLabel(a.parameter_id || "");
+        const speciesName = (a.species_id || "").replace(/_/g, " ");
+        return `
+          <div class="recommended-action-item">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span style="font-size:12px; font-weight:700; color:var(--text);">Action ${idx + 1}: ${this._escapeHtml(paramName)}</span>
+              <span class="risk-pill ${pillClass}">${isCrit ? "Critical" : "Warning"}</span>
+            </div>
+            <div style="font-size:11px; color:var(--text-3); text-transform:capitalize;">
+              ${this._escapeHtml(a.domain_code || "Farm")} &bull; ${this._escapeHtml(speciesName || "Unit #" + (a.farm_unit_id || "—"))} (${a.observed_value ?? "—"} ${this._escapeHtml(a.unit || "")})
+            </div>
+            <div style="font-size:12px; color:var(--text-2); line-height:1.45;">
+              ${this._escapeHtml(a.action || "Inspect hardware and adjust environmental controls immediately.")}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  renderOverviewParametersSnapshot(units = [], alerts = []) {
+    const container = document.getElementById("overviewParamsGrid");
+    if (!container) return;
+
+    const activeByKey = {};
+    alerts
+      .filter((a) => (a.status || "").toLowerCase() !== "resolved")
+      .forEach((a) => {
+        const k = `${a.domain_code}:${a.parameter_id}`;
+        if (!activeByKey[k]) activeByKey[k] = (a.severity || "").toLowerCase();
+      });
+
+    const items = [];
+    units.forEach((u) => {
+      const unitId = u.id ?? u.farm_unit_id ?? "—";
+      const domainLabel = (u.domain_code || "").charAt(0).toUpperCase() + (u.domain_code || "").slice(1);
+      (u.latest_metrics || []).forEach((m) => {
+        const prov = this.getProvenanceDisplay(m);
+        const sev = activeByKey[`${u.domain_code}:${m.parameter_id}`];
+        const statusPill = m.is_unavailable || m.numeric_value === null
+          ? `<span class="method-tag">Unavailable</span>`
+          : sev === "critical" || sev === "danger"
+            ? `<span class="risk-pill high">Critical</span>`
+            : sev === "warning"
+              ? `<span class="risk-pill moderate">Warning</span>`
+              : `<span class="risk-pill low">Normal</span>`;
+        items.push(`
+          <div class="metric-card ${prov.cardClass}">
+            <div class="metric-header">
+              <span class="metric-label">${this._escapeHtml(window.FarmAPI.getParameterLabel(m.parameter_id))}</span>
+              ${statusPill}
+            </div>
+            <div class="metric-body">
+              ${m.is_unavailable || m.numeric_value === null
+            ? `<span style="font-size:14px; font-weight:600; color:var(--text-3);">Unavailable</span>`
+            : `<span class="metric-value num" style="font-size:22px;">${window.FarmAPI.formatNumber(m.numeric_value)}</span><span class="metric-unit">${this._escapeHtml(m.unit || "")}</span>`}
+            </div>
+            <div class="metric-footer">
+              <span>${this._escapeHtml(domainLabel)} &bull; Unit #${unitId}</span>
+              <span class="badge-prov ${prov.badgeClass}"><span class="dot"></span>${this._escapeHtml(prov.badgeText)}</span>
+            </div>
+          </div>
+        `);
+      });
+    });
+
+    if (items.length === 0) {
+      container.innerHTML = `<div style="grid-column:1/-1; color:var(--text-3); font-size:13px;">Awaiting telemetry across farm units...</div>`;
+      return;
+    }
+    container.innerHTML = items.join("");
+  }
+
   /**
    * Start recurring polling cycles
    */
@@ -1618,6 +2383,7 @@ class FarmDashboardController {
       } else {
         await this.refreshSpeciesTelemetry();
       }
+      await this.refreshAlertsCounter();
     }, this.pollInterval);
 
     // Weather Polling (every 30 seconds)

@@ -94,6 +94,14 @@ class TelemetryRepository:
     ) -> List[LatestTelemetryItem]:
         clean_species = species_id.strip().lower() if species_id else None
 
+        # Resolve farm_unit_id from species_id if not explicitly provided
+        if farm_unit_id is None and clean_species:
+            from backend.app.repositories.species_repository import SPECIES_TO_DOMAIN
+            from backend.app.services.simulation_service import DEFAULT_FARM_UNITS
+            d_code = SPECIES_TO_DOMAIN.get(clean_species)
+            if d_code:
+                farm_unit_id = DEFAULT_FARM_UNITS.get(d_code)
+
         # 1. Try MySQL database query first
         if self.db is not None:
             try:
@@ -119,27 +127,73 @@ class TelemetryRepository:
                 ).order_by(desc(TelemetryReading.recorded_at), desc(TelemetryReading.id))
 
                 records = query.all()
-                if records:
-                    seen = set()
-                    latest = []
-                    for r in records:
-                        key = (r.farm_unit_id, r.parameter_id)
-                        if key not in seen:
-                            seen.add(key)
-                            latest.append(
-                                LatestTelemetryItem(
-                                    farm_unit_id=r.farm_unit_id,
-                                    species_id=r.species_id,
-                                    parameter_id=r.parameter_id,
-                                    numeric_value=float(r.numeric_value),
-                                    unit=r.unit,
-                                    recorded_at=r.recorded_at,
-                                    source_type=r.source_type,
-                                    is_simulated=r.is_simulated,
-                                    data_quality=r.data_quality,
-                                )
+                readings_by_param: Dict[str, LatestTelemetryItem] = {}
+                for r in records:
+                    if r.parameter_id not in readings_by_param:
+                        readings_by_param[r.parameter_id] = LatestTelemetryItem(
+                            farm_unit_id=r.farm_unit_id,
+                            species_id=clean_species or r.species_id,
+                            parameter_id=r.parameter_id,
+                            numeric_value=float(r.numeric_value),
+                            unit=r.unit,
+                            recorded_at=r.recorded_at,
+                            source_type=r.source_type,
+                            is_simulated=r.is_simulated,
+                            data_quality=r.data_quality,
+                        )
+
+                # Check for physical hardware readings in this farm_unit_id
+                # Physical hardware sensors (e.g. DHT11) measure the ambient microclimate of the farm unit.
+                # Hardware readings take priority across any species queried within that unit.
+                if farm_unit_id is not None:
+                    hw_subq = self.db.query(
+                        TelemetryReading.farm_unit_id,
+                        TelemetryReading.parameter_id,
+                        func.max(TelemetryReading.recorded_at).label("max_recorded_at"),
+                    ).filter(
+                        TelemetryReading.farm_unit_id == farm_unit_id,
+                        TelemetryReading.source_type == "hardware",
+                        TelemetryReading.is_simulated == False,
+                    ).group_by(TelemetryReading.farm_unit_id, TelemetryReading.parameter_id).subquery()
+
+                    hw_query = self.db.query(TelemetryReading).join(
+                        hw_subq,
+                        and_(
+                            TelemetryReading.farm_unit_id == hw_subq.c.farm_unit_id,
+                            TelemetryReading.parameter_id == hw_subq.c.parameter_id,
+                            TelemetryReading.recorded_at == hw_subq.c.max_recorded_at,
+                        ),
+                    ).order_by(desc(TelemetryReading.recorded_at), desc(TelemetryReading.id))
+
+                    now = datetime.now(timezone.utc)
+                    for hr in hw_query.all():
+                        rec_dt = hr.recorded_at
+                        if rec_dt.tzinfo is None:
+                            rec_dt = rec_dt.replace(tzinfo=timezone.utc)
+                        age_sec = (now - rec_dt).total_seconds()
+
+                        existing = readings_by_param.get(hr.parameter_id)
+                        # Hardware reading takes precedence if existing is absent, simulated, or older
+                        if (
+                            existing is None
+                            or existing.is_simulated
+                            or (age_sec <= 180 and existing.source_type != "hardware")
+                            or (hr.recorded_at > existing.recorded_at)
+                        ):
+                            readings_by_param[hr.parameter_id] = LatestTelemetryItem(
+                                farm_unit_id=farm_unit_id,
+                                species_id=clean_species or hr.species_id,
+                                parameter_id=hr.parameter_id,
+                                numeric_value=float(hr.numeric_value),
+                                unit=hr.unit,
+                                recorded_at=hr.recorded_at,
+                                source_type="hardware",
+                                is_simulated=False,
+                                data_quality=hr.data_quality,
                             )
-                    return latest
+
+                if readings_by_param:
+                    return list(readings_by_param.values())
             except Exception:
                 pass
 
@@ -199,7 +253,7 @@ class TelemetryRepository:
 
                 total_count = query.count()
                 db_records = (
-                    query.order_by(asc(TelemetryReading.recorded_at))
+                    query.order_by(desc(TelemetryReading.recorded_at), desc(TelemetryReading.id))
                     .offset(offset)
                     .limit(min(max(limit, 1), 1000))
                     .all()
@@ -287,8 +341,75 @@ class TelemetryRepository:
                 db_sim = self.db.query(func.count(TelemetryReading.id)).filter(TelemetryReading.is_simulated == True).scalar() or 0
                 counts["total_telemetry_readings"] = db_telemetry + len(_IN_MEMORY_TELEMETRY)
                 counts["simulated_readings_count"] = db_sim + counts["simulated_readings_count"]
-                counts["active_alerts_count"] = self.db.query(func.count(AlertNotification.id)).filter(AlertNotification.is_acknowledged == False).scalar() or 0
+                counts["active_alerts_count"] = self.db.query(func.count(AlertNotification.id)).filter(AlertNotification.is_resolved == False).scalar() or 0
             except Exception:
                 pass
 
         return counts
+
+    def get_latest_fresh_dht11(self, max_age_seconds: int = 180) -> Optional[LatestTelemetryItem]:
+        """
+        Returns the latest fresh physical DHT11 indoor_temperature reading
+        across shared ESP32 units (#2 Poultry or #3 Mushroom) for ambient proxy fallback.
+        """
+        now = datetime.now(timezone.utc)
+        if self.db is not None:
+            try:
+                hr = (
+                    self.db.query(TelemetryReading)
+                    .filter(
+                        TelemetryReading.parameter_id == "indoor_temperature",
+                        TelemetryReading.source_type == "hardware",
+                        TelemetryReading.is_simulated == False,
+                    )
+                    .order_by(desc(TelemetryReading.recorded_at), desc(TelemetryReading.id))
+                    .first()
+                )
+                if hr and hr.numeric_value is not None:
+                    rec_dt = hr.recorded_at
+                    if rec_dt.tzinfo is None:
+                        rec_dt = rec_dt.replace(tzinfo=timezone.utc)
+                    if (now - rec_dt).total_seconds() <= max_age_seconds:
+                        return LatestTelemetryItem(
+                            farm_unit_id=hr.farm_unit_id,
+                            species_id=hr.species_id,
+                            parameter_id=hr.parameter_id,
+                            numeric_value=float(hr.numeric_value),
+                            unit=hr.unit,
+                            recorded_at=hr.recorded_at,
+                            source_type="hardware",
+                            is_simulated=False,
+                            data_quality=hr.data_quality,
+                        )
+            except Exception:
+                pass
+
+        for r in reversed(list(_IN_MEMORY_TELEMETRY)):
+            if (
+                r.get("parameter_id") == "indoor_temperature"
+                and str(r.get("source_type", "")).lower() == "hardware"
+                and not r.get("is_simulated", True)
+                and r.get("numeric_value") is not None
+            ):
+                rec_ts = r.get("recorded_at")
+                if isinstance(rec_ts, str):
+                    try:
+                        rec_ts = datetime.fromisoformat(rec_ts.replace("Z", "+00:00"))
+                    except Exception:
+                        continue
+                if isinstance(rec_ts, datetime):
+                    if rec_ts.tzinfo is None:
+                        rec_ts = rec_ts.replace(tzinfo=timezone.utc)
+                    if (now - rec_ts).total_seconds() <= max_age_seconds:
+                        return LatestTelemetryItem(
+                            farm_unit_id=r["farm_unit_id"],
+                            species_id=r["species_id"],
+                            parameter_id=r["parameter_id"],
+                            numeric_value=float(r["numeric_value"]),
+                            unit=r["unit"],
+                            recorded_at=rec_ts,
+                            source_type="hardware",
+                            is_simulated=False,
+                            data_quality=str(r.get("data_quality", "good")),
+                        )
+        return None

@@ -26,7 +26,9 @@ class FarmChartsManager {
         Object.keys(this.lastRenderOptions).forEach((canvasId) => {
           const opt = this.lastRenderOptions[canvasId];
           if (opt) {
-            if (opt.isHistorical) {
+            if (opt.isAlertFrequency) {
+              this.renderAlertFrequencyChart(canvasId, opt.alerts, opt.emptyContainerId);
+            } else if (opt.isHistorical) {
               this.renderHistoricalTimeseries(canvasId, opt);
             } else {
               this.renderTimeSeries(canvasId, opt);
@@ -35,6 +37,15 @@ class FarmChartsManager {
         });
       });
     }
+  }
+
+  _parseTs(ts) {
+    if (!ts) return new Date();
+    if (window.FarmAPI && typeof window.FarmAPI.parseUtcDate === "function") {
+      const parsed = window.FarmAPI.parseUtcDate(ts);
+      if (parsed && !isNaN(parsed.getTime())) return parsed;
+    }
+    return new Date(ts);
   }
 
   getThemeTokens() {
@@ -101,7 +112,7 @@ class FarmChartsManager {
     }
 
     const series = this.buffer[speciesId][pid];
-    const timestamp = item.recorded_at ? new Date(item.recorded_at) : new Date();
+    const timestamp = item.recorded_at ? this._parseTs(item.recorded_at) : new Date();
 
     const lastEntry = series[series.length - 1];
     if (lastEntry && Math.abs(lastEntry.t.getTime() - timestamp.getTime()) < 500) {
@@ -164,7 +175,7 @@ class FarmChartsManager {
     const rows = opt.readings
       .slice(0, 50)
       .map((r) => {
-        const d = new Date(r.recorded_at);
+        const d = this._parseTs(r.recorded_at);
         const timeStr = isNaN(d.getTime()) ? r.recorded_at : d.toLocaleString();
         const prov = r.is_simulated ? "Simulated" : (r.source_type === "hardware" ? "Hardware" : "Recorded");
         return `
@@ -414,12 +425,17 @@ class FarmChartsManager {
     const emptyEl = emptyContainerId ? document.getElementById(emptyContainerId) : null;
     const tokens = this.getThemeTokens();
 
+    if (this.tableViews[canvasId] && options.tableContainerId) {
+      const tableCont = document.getElementById(options.tableContainerId);
+      if (tableCont) this.renderTableForChart(canvasId, tableCont);
+    }
+
     if (!readings || readings.length === 0) {
       if (emptyEl) {
         emptyEl.style.display = "flex";
         const p = emptyEl.querySelector("p");
         if (p) {
-          p.innerHTML = emptyMessage || `No historical telemetry recorded for <b>${speciesId.replace(/_/g, " ")}</b> within <b>${rangeKey.toUpperCase()}</b>. Try a wider time range.`;
+          p.innerHTML = emptyMessage || `No historical data available yet for <b>${speciesId.replace(/_/g, " ")}</b> within <b>${rangeKey.toUpperCase()}</b>.`;
         }
       }
       this.destroy(canvasId);
@@ -438,7 +454,7 @@ class FarmChartsManager {
       }
       const pid = r.parameter_id;
       if (!paramSeriesMap[pid]) paramSeriesMap[pid] = [];
-      const d = new Date(r.recorded_at);
+      const d = this._parseTs(r.recorded_at);
       if (isNaN(d.getTime())) return;
       const tsMs = d.getTime();
       timestampSet.add(tsMs);
@@ -705,6 +721,12 @@ class FarmChartsManager {
       return;
     }
 
+    if (sortedTsMs.length === 1) {
+      datasets.forEach((ds) => {
+        ds.pointRadius = 4;
+      });
+    }
+
     const chartConfig = {
       type: "line",
       data: {
@@ -785,6 +807,129 @@ class FarmChartsManager {
     this.destroy(canvasId);
     const ctx = canvas.getContext("2d");
     this.instances[canvasId] = new Chart(ctx, chartConfig);
+  }
+
+  /**
+   * Render Historical Alert Frequency Chart grouped by Day & Severity from real DB alerts
+   */
+  renderAlertFrequencyChart(canvasId, alerts = [], emptyContainerId = null) {
+    this.lastRenderOptions[canvasId] = { isAlertFrequency: true, alerts, emptyContainerId };
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || typeof Chart === "undefined") return;
+
+    const emptyEl = emptyContainerId ? document.getElementById(emptyContainerId) : null;
+    if (!alerts || alerts.length === 0) {
+      if (emptyEl) emptyEl.style.display = "flex";
+      this.destroy(canvasId);
+      return;
+    }
+    if (emptyEl) emptyEl.style.display = "none";
+
+    const tokens = this.getThemeTokens();
+    const buckets = {};
+    alerts.forEach((a) => {
+      const d = this._parseTs(a.triggered_at || a.created_at);
+      if (isNaN(d.getTime())) return;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (!buckets[key]) {
+        buckets[key] = {
+          label: d.toLocaleDateString([], { month: "short", day: "numeric" }),
+          critical: 0,
+          warning: 0,
+          info: 0,
+        };
+      }
+      const sev = (a.severity || "").toLowerCase();
+      if (sev === "critical" || sev === "danger") buckets[key].critical += 1;
+      else if (sev === "warning") buckets[key].warning += 1;
+      else buckets[key].info += 1;
+    });
+
+    const sortedKeys = Object.keys(buckets).sort().slice(-14);
+    if (sortedKeys.length === 0) {
+      if (emptyEl) emptyEl.style.display = "flex";
+      this.destroy(canvasId);
+      return;
+    }
+
+    const labels = sortedKeys.map((k) => buckets[k].label);
+    const critData = sortedKeys.map((k) => buckets[k].critical);
+    const warnData = sortedKeys.map((k) => buckets[k].warning);
+    const infoData = sortedKeys.map((k) => buckets[k].info);
+
+    this.destroy(canvasId);
+    const ctx = canvas.getContext("2d");
+    this.instances[canvasId] = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Critical",
+            data: critData,
+            backgroundColor: "rgba(220, 38, 38, 0.85)",
+            borderRadius: 3,
+            maxBarThickness: 28,
+          },
+          {
+            label: "Warning",
+            data: warnData,
+            backgroundColor: "rgba(245, 158, 11, 0.85)",
+            borderRadius: 3,
+            maxBarThickness: 28,
+          },
+          {
+            label: "Information",
+            data: infoData,
+            backgroundColor: "rgba(59, 130, 246, 0.75)",
+            borderRadius: 3,
+            maxBarThickness: 28,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 200 },
+        plugins: {
+          legend: {
+            position: "top",
+            align: "end",
+            labels: {
+              color: tokens.text2,
+              font: { family: "Inter", size: 11, weight: "500" },
+              boxWidth: 10,
+              boxHeight: 10,
+            },
+          },
+          tooltip: {
+            backgroundColor: tokens.surface,
+            titleColor: tokens.text,
+            bodyColor: tokens.text2,
+            borderColor: tokens.border,
+            borderWidth: 1,
+            padding: 10,
+          },
+        },
+        scales: {
+          x: {
+            stacked: true,
+            grid: { display: false },
+            ticks: { color: tokens.text3, font: { family: "Inter", size: 11 } },
+          },
+          y: {
+            stacked: true,
+            beginAtZero: true,
+            grid: { color: tokens.border, drawBorder: false },
+            ticks: {
+              precision: 0,
+              color: tokens.text3,
+              font: { family: "Inter", size: 11 },
+            },
+          },
+        },
+      },
+    });
   }
 }
 

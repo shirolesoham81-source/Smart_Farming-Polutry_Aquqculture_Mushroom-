@@ -2,6 +2,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 from backend.app.schemas.telemetry import LatestTelemetryItem
+from backend.app.schemas.alert import AlertItem
 
 
 class DashboardCounts(BaseModel):
@@ -31,3 +32,4 @@ class DashboardSummaryResponse(BaseModel):
     counts: DashboardCounts
     farm_units: List[FarmUnitOverview] = Field(default_factory=list)
     recent_telemetry: List[LatestTelemetryItem] = Field(default_factory=list)
+    recent_alerts: List[AlertItem] = Field(default_factory=list)
