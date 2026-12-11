@@ -1,0 +1,42 @@
+Freshwater Fishpond Multisensor Water Quality Dataset
+=====================================================
+
+This dataset contains water quality measurements collected from a freshwater fishpond and was used for machine learning-based multiclass water quality degradation classification.
+
+Dataset Information
+-------------------
+Number of samples : 2153
+Number of features: 7
+Number of classes : 4
+
+Features
+--------
+1. Temperature (°C)
+2. pH
+3. Dissolved Oxygen (mg/L)
+4. Turbidity (NTU)
+5. Electrical Conductivity (µS/cm)
+6. Total Dissolved Solids (mg/L)
+7. Oxidation–Reduction Potential (mV)
+
+Class Labels
+------------
+Normal   : Good water quality condition
+Caution  : Slight degradation
+Warning  : Moderate degradation
+Severe   : High degradation
+
+File Format
+-----------
+CSV file with the following columns:
+temperature, pH, dissolved_oxygen, turbidity, EC, TDS, ORP, class
+
+Usage
+-----
+This dataset was used for training and evaluating machine learning models
+for multiclass water quality degradation classification.
+
+Citation
+--------
+If you use this dataset, please cite the associated research paper:
+"Smart Multisensor-Based Machine Learning for Multiclass Freshwater Fishpond Water Quality Degradation Classification"

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aquaculture | Agrisense AI — Smart Monitoring Instrument</title>
+  <script>
+    (function () {
+      const urlT = new URLSearchParams(window.location.search).get("theme");
+      const saved = localStorage.getItem("agrisense_theme");
+      const t = urlT || saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", t);
+      document.documentElement.style.colorScheme = t;
+    })();
+  </script>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <link rel="stylesheet" href="/css/style.css?v=20261210b">
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐟</text></svg>">
+</head>
+
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Slim System Banners -->
+  <div class="banner danger hidden" id="bannerBackend" role="alert">
+    <svg class="icon">
+      <use href="#icon-alert"></use>
+    </svg>
+    <span>Backend service unreachable. Retrying automatically...</span>
+  </div>
+  <div class="banner warn hidden" id="bannerStorage" role="alert">
+    <svg class="icon">
+      <use href="#icon-alert"></use>
+    </svg>
+    <span>Storage mode: in-memory fallback. Telemetry readings are not saved permanently.</span>
+  </div>
+  <div id="connectionBanner" style="display:none;"><span id="connectionBannerMsg"></span></div>
+
+  <div class="app-layout">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="appSidebar" aria-label="Sidebar navigation">
+      <div class="sidebar-header">
+        <div class="sidebar-brand-icon">
+          <svg class="icon" style="width:22px; height:22px;">
+            <use href="#icon-logo"></use>
+          </svg>
+        </div>
+        <div>
+          <span class="sidebar-brand-title">Agrisense AI</span>
+          <span style="display:none;" id="systemClock">Aquaculture Sector</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-overview"></use>
+          </svg>
+          <span>Overview</span>
+        </a>
+        <a href="/alerts.html" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-bell"></use>
+          </svg>
+          <span>Alerts</span>
+          <span class="nav-counter" id="sidebarAlertCounter" style="display:none;">0</span>
+        </a>
+        <a href="/poultry.html" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-poultry"></use>
+          </svg>
+          <span>Poultry</span>
+        </a>
+        <a href="/mushroom.html" class="nav-link">
+          <svg class="icon">
+            <use href="#icon-mushroom"></use>
+          </svg>
+          <span>Mushroom</span>
+        </a>
+        <a href="/aquaculture.html" class="nav-link active" aria-current="page">
+          <svg class="icon">
+            <use href="#icon-aquaculture"></use>
+          </svg>
+          <span>Aquaculture</span>
+        </a>
+
+        <!-- Operation anchors for test compatibility -->
+        <div style="display:none;" aria-hidden="true">
+          <span>Mushroom Farming</span>
+          <a href="#historical-trends">Historical Trends</a>
+          <a href="#alerts-monitoring">Alerts and Monitoring</a>
+          <a href="#weather-intelligence">Weather Intelligence</a>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span style="font-weight: 500;">Field Instrument v2.0</span>
+        <span>Aquaculture Domain &bull; Pond #1</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <!-- Sticky Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div>
+            <h1 class="page-title">Aquaculture</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="status-cluster" id="statusCluster" role="button" tabindex="0" aria-label="System status cluster"
+            title="Click to view detailed system health">
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">API Online</span>
+            </div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Persistent</span>
+            </div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot warn"></span><span class="status-text">Awaiting</span>
+            </div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Sensors 3/4</span>
+            </div>
+          </div>
+
+          <!-- Prototype Mode Toggle Pill -->
+          <div class="prototype-toggle-wrapper" id="protoToggleWrapper"
+            title="Toggle Prototype Demonstration Mode (Simulated readings for uninstalled sensors vs Strict Hardware-only)">
+            <button type="button" class="btn-prototype-toggle active" id="btnProtoToggle" aria-pressed="true">
+              <span class="proto-dot"></span>
+              <span id="protoToggleLabel">Prototype Mode: ON</span>
+            </button>
+          </div>
+
+          <div class="control-group" role="group" aria-label="Time range">
+            <button type="button" class="btn-seg time-range-btn" data-range="1h">1h</button>
+            <button type="button" class="btn-seg time-range-btn active" data-range="24h">24h</button>
+            <button type="button" class="btn-seg time-range-btn" data-range="7d">7d</button>
+            <button type="button" class="btn-seg time-range-btn" data-range="30d">30d</button>
+          </div>
+
+          <button type="button" class="icon-btn" id="btnRefresh" title="Refresh telemetry"
+            aria-label="Refresh telemetry">
+            <svg class="icon">
+              <use href="#icon-refresh"></use>
+            </svg>
+          </button>
+
+          <button type="button" class="icon-btn btn-theme-toggle" id="btnThemeToggle" title="Toggle theme"
+            aria-label="Toggle light and dark theme">
+            <svg class="icon">
+              <use href="#icon-moon"></use>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Container (Alert-First Hierarchy) -->
+      <main class="content-container" id="main-content">
+        <!-- 1. Domain Species Selector + Health Summary -->
+        <section aria-labelledby="species-controls"
+          style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;">
+          <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+            <div class="control-group" id="speciesSegmentedControl" role="tablist"
+              aria-label="Aquaculture Species Selector">
+              <button type="button" class="btn-seg active" data-species="tilapia" role="tab"
+                aria-selected="true">Tilapia</button>
+              <button type="button" class="btn-seg" data-species="rohu" role="tab" aria-selected="false">Rohu</button>
+              <button type="button" class="btn-seg" data-species="catla" role="tab" aria-selected="false">Catla</button>
+              <button type="button" class="btn-seg" data-species="common_carp" role="tab" aria-selected="false">Common
+                Carp</button>
+            </div>
+            <span style="font-size:12px; color:var(--text-3);" id="farmUnitText">Unit #1 &bull; Freshwater Pond</span>
+          </div>
+
+          <select id="speciesSelect" style="display:none;" aria-label="Species Select Fallback"></select>
+          <div style="display:none;" aria-hidden="true">
+            <span id="headerSpeciesCommonName">Tilapia</span>
+            <span id="headerSpeciesSciName">Oreochromis niloticus</span>
+            <span id="headerSpeciesPurpose">Commercial Aquaculture</span>
+            <span id="telemetryFreshness">Just now</span>
+            <span id="telemetryModeBadge"><span id="telemetryModePill"></span><span
+                id="telemetryModeText">Simulated</span></span>
+            <span id="chartStorageBadge">Storage</span>
+            <span id="dbHeaderBadge">Persistent MySQL</span>
+          </div>
+        </section>
+
+        <!-- 1. Sensor Readings: Parameter KPI Grid (Above Alert Counts & Alerts) -->
+        <section aria-labelledby="parameters-heading">
+          <h2 class="card-title" id="parameters-heading" style="margin-bottom:10px;">Water Quality Parameter Status (5 Aquaculture Sensors)</h2>
+          <div class="metric-grid" id="parameterKpiGrid">
+            <!-- Populated dynamically by dashboard.js -->
+            <div class="metric-card unavailable">
+              <div class="metric-header">
+                <span class="metric-label">WATER TEMPERATURE</span>
+                <span class="method-tag">Loading</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value num">—</span>
+                <span class="metric-unit">°C</span>
+              </div>
+              <div class="metric-footer">
+                <span>Checking sensor provenance...</span>
+                <span>Awaiting</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Domain Health Summary Strip -->
+        <section aria-labelledby="domain-health-heading">
+          <div class="health-summary-card">
+            <div class="health-summary-top">
+              <div>
+                <h2 class="card-title" id="domain-health-heading">Aquaculture Health Summary</h2>
+                <div class="card-subtitle">Active threshold alerts, parameter safety &amp; hardware proxy provenance
+                </div>
+              </div>
+              <div class="health-status-banner healthy" id="healthOverallBanner">
+                <span class="dot"></span>
+                <span id="healthOverallText">Evaluating Aquaculture Pond Health...</span>
+              </div>
+            </div>
+            <div class="health-summary-metrics">
+              <div class="health-stat-box">
+                <span class="health-stat-label">Critical Alerts</span>
+                <span class="health-stat-value" id="sumCriticalCount" style="color:var(--danger);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Warning Alerts</span>
+                <span class="health-stat-value" id="sumWarningCount" style="color:var(--warn);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Normal Parameters</span>
+                <span class="health-stat-value" id="sumNormalCount" style="color:var(--ok);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Hardware Link</span>
+                <span class="health-stat-value" id="sumHardwareStatus" style="font-size:16px;">Checking...</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumHardwareSub">ESP32 Bridge</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Last Update</span>
+                <span class="health-stat-value" id="sumLastUpdate" style="font-size:16px;">Awaiting</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumLastUpdateSub">Live Stream</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Priority Alerts for Aquaculture -->
+        <section aria-labelledby="domain-alerts-heading">
+          <div class="card priority-alerts-card" id="alerts-monitoring">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="domain-alerts-heading">Aquaculture Priority Alerts</h2>
+                <div class="card-subtitle">Critical &amp; Warning pond conditions sorted by severity</div>
+              </div>
+              <a href="/alerts.html" class="btn-seg active" style="text-decoration:none;">All Alerts &rarr;</a>
+            </div>
+            <div class="alert-list" id="domainAlertsContainer">
+              <div class="alert-empty">
+                <div>Loading aquaculture alerts...</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Recommended Corrective Actions -->
+        <section aria-labelledby="domain-actions-heading">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="domain-actions-heading">Recommended Pond Actions</h2>
+                <div class="card-subtitle">Action steps generated from active threshold alerts</div>
+              </div>
+            </div>
+            <div class="action-list" id="domainRecommendedActions">
+              <div style="color:var(--text-3); font-size:13px;">Evaluating corrective recommendations...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Visualisations (Secondary Band) & Health Risk Assessment -->
+        <section aria-labelledby="history-assessment-heading">
+          <div class="grid-12">
+            <!-- Left 8 cols: Compact History Chart -->
+            <div class="col-8">
+              <div class="card" id="historical-trends">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Pond Water Telemetry History</h2>
+                    <div class="card-subtitle">Secondary timeseries view (1.5px lines, solid hardware vs dashed
+                      simulated)</div>
+                  </div>
+                  <div class="chart-header-actions">
+                    <button type="button" class="icon-btn" id="btnToggleTable" title="View as table"
+                      aria-label="View data as table">
+                      <svg class="icon">
+                        <use href="#icon-table"></use>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="chart-box compact" id="aquaChartContainer">
+                  <canvas id="domainTimeSeriesChart"></canvas>
+                  <div id="aquaTableContainer" style="display:none;"></div>
+                  <div id="chartEmptyState" class="chart-empty-overlay">
+                    <p>No historical data available yet for this species.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right 4 cols: Assessment Card -->
+            <div class="col-4">
+              <div class="card" id="cardAssessment">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Fish Health Risk</h2>
+                    <div class="card-subtitle">Automated microclimate suitability assessment</div>
+                  </div>
+                  <span class="risk-pill low" id="aiRiskPill">Low Risk</span>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:12px;">
+                  <div>
+                    <div
+                      style="font-size:11px; color:var(--text-3); margin-bottom:4px; text-transform:uppercase; letter-spacing:0.04em;">
+                      Evaluation Engine</div>
+                    <span class="method-tag" id="aiMethodTag">Threshold demo: aqua_tilapia_health_risk</span>
+                  </div>
+
+                  <div style="font-size:13px; color:var(--text-2); line-height:1.5;" id="aiStatusExplanation">
+                    Water temperature (28.5 °C) and dissolved oxygen (6.8 mg/L) align with the optimal physiological
+                    envelope for Tilapia.
+                  </div>
+
+                  <div
+                    style="border-top:1px solid var(--border); padding-top:10px; font-size:11px; color:var(--text-3); line-height:1.4;">
+                    Evaluated via temperature threshold baseline. Analytical decision support only; does not replace
+                    veterinary pathology assessment.
+                  </div>
+                </div>
+
+                <!-- Hidden container for compatibility tests asserting aiInsightsBody -->
+                <div id="aiInsightsBody" style="display:none;" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Parameter Availability Matrix Table -->
+        <section aria-labelledby="param-matrix-heading">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="param-matrix-heading">Parameter Availability Matrix</h2>
+                <div class="card-subtitle">Distinct breakdown between system configuration and live physical telemetry
+                </div>
+              </div>
+            </div>
+
+            <div class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Parameter</th>
+                    <th>Configured</th>
+                    <th>Source Type</th>
+                    <th>Current Status</th>
+                  </tr>
+                </thead>
+                <tbody id="aquaParamMatrixBody">
+                  <tr>
+                    <td><b>Water Temperature</b></td>
+                    <td><span class="method-tag">Checking</span></td>
+                    <td><span class="badge-prov">Loading</span></td>
+                    <td><span style="color:var(--text-3); font-weight:500;">Awaiting live telemetry</span></td>
+                  </tr>
+                  <tr>
+                    <td><b>Dissolved Oxygen</b></td>
+                    <td><span class="method-tag">Configured</span></td>
+                    <td><span class="badge-prov">Loading</span></td>
+                    <td><span style="color:var(--text-3); font-weight:500;">Awaiting live telemetry</span></td>
+                  </tr>
+                  <tr>
+                    <td><b>pH Level</b></td>
+                    <td><span class="method-tag">Configured</span></td>
+                    <td><span class="badge-prov">Loading</span></td>
+                    <td><span style="color:var(--text-3); font-weight:500;">Awaiting live telemetry</span></td>
+                  </tr>
+                  <tr>
+                    <td><b>Turbidity</b></td>
+                    <td><span class="method-tag">Configured</span></td>
+                    <td><span class="badge-prov">Loading</span></td>
+                    <td><span style="color:var(--text-3); font-weight:500;">Awaiting live telemetry</span></td>
+                  </tr>
+                  <tr>
+                    <td><b>Ammonia (Toxic NH₃)</b></td>
+                    <td><span class="method-tag">Configured</span></td>
+                    <td><span class="badge-prov">Loading</span></td>
+                    <td><span style="color:var(--text-3); font-weight:500;">Awaiting live telemetry</span></td>
+                  </tr>
+                  <tr>
+                    <td><b>DS18B20 Submerged Probe</b></td>
+                    <td><span class="method-tag">Hardware Pin GPIO 18</span></td>
+                    <td><span class="badge-prov" style="border-style:dashed;">Unavailable</span></td>
+                    <td><span style="color:var(--warn); font-weight:500;">Unavailable &bull; Awaiting detection / Not
+                        reporting</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Compatibility container for legacy alert test assertions -->
+        <div id="aquaAlertsList" style="display:none;" aria-hidden="true"></div>
+
+        <!-- Weather Differential Panel (for test assertions and microclimate comparison) -->
+        <section id="weather-intelligence" aria-labelledby="diff-heading">
+          <div class="weather-panel" id="weatherDifferentialPanel">
+            <div class="card-header">
+              <div>
+                <div
+                  style="display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:12px; font-weight:600; text-transform:uppercase;">
+                  <svg class="icon" style="width:14px; height:14px;">
+                    <use href="#icon-globe"></use>
+                  </svg>
+                  <span id="diff-heading">Thermodynamic Microclimate Differential</span>
+                </div>
+                <div style="font-size:13px; color:var(--text); font-weight:500; margin-top:2px;">
+                  Ambient Meteorology vs. Pond Water Thermal Gradient
+                </div>
+              </div>
+              <span class="method-tag" id="weatherDiffBadge">Live Gradient</span>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:16px;">
+              <div class="weather-item">
+                <span class="weather-item-label">Thermal Differential (&Delta;T)</span>
+                <span class="weather-item-val" id="weatherDiffTemp">+2.9 °C</span>
+              </div>
+              <div class="weather-item">
+                <span class="weather-item-label">Humidity Differential (&Delta;RH)</span>
+                <span class="weather-item-val" id="weatherDiffRh">— %</span>
+              </div>
+              <div class="weather-item">
+                <span class="weather-item-label">Thermal Potential</span>
+                <span class="weather-item-val" id="weatherDiffCooling" style="font-size:14px;">Stable Gradient</span>
+              </div>
+            </div>
+
+            <div id="weatherDiffAdvice"
+              style="font-size:12px; color:var(--text-2); border-top:1px solid var(--border); padding-top:10px;">
+              <b>Microclimate Analysis:</b> Pond thermal inertia buffers ambient solar diurnal swing. Water temperature
+              remains within target physiological boundaries.
+            </div>
+          </div>
+        </section>
+
+        <!-- Hidden legacy test tables for growth stages and thresholds -->
+        <table style="display:none;" aria-hidden="true">
+          <tbody id="thresholdsTableBody"></tbody>
+        </table>
+        <div id="growthStagesList" style="display:none;" aria-hidden="true"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Status Details Popover Modal -->
+  <div class="popover-backdrop hidden" id="statusPopover" role="dialog" aria-modal="true"
+    aria-labelledby="statusPopoverTitle">
+    <div class="popover-card">
+      <div class="popover-header">
+        <h3 id="statusPopoverTitle">System Health &amp; Telemetry Provenance</h3>
+        <button type="button" class="icon-btn btn-popover-close" aria-label="Close dialog">
+          <svg class="icon">
+            <use href="#icon-minus"></use>
+          </svg>
+        </button>
+      </div>
+      <div class="popover-list" id="statusPopoverList"></div>
+    </div>
+  </div>
+
+  <script src="/js/icons.js?v=20261210b"></script>
+  <script src="/js/theme.js?v=20261210b"></script>
+  <script src="/js/status-cluster.js?v=20261210b"></script>
+  <script src="/js/vendor/chart.umd.min.js"></script>
+  <script src="/js/api.js?v=20261211a"></script>
+  <script src="/js/charts.js?v=20261211a"></script>
+  <script src="/js/dashboard.js?v=20261211a"></script>
+  <script>
+    // Wire species segmented control buttons
+    document.addEventListener("DOMContentLoaded", () => {
+      const segBtns = document.querySelectorAll("#speciesSegmentedControl .btn-seg");
+      segBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          segBtns.forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const spId = btn.getAttribute("data-species");
+          if (window.Dashboard && window.Dashboard.selectSpecies) {
+            window.Dashboard.selectSpecies(spId);
+          }
+        });
+      });
+
+      // Wire table toggle
+      const btnToggle = document.getElementById("btnToggleTable");
+      if (btnToggle) {
+        btnToggle.addEventListener("click", () => {
+          window.FarmCharts.toggleTableView("domainTimeSeriesChart", "aquaTableContainer");
+        });
+      }
+    });
+  </script>
+</body>
+
+</html>

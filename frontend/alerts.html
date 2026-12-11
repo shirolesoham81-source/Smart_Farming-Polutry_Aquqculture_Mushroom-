@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alerts | Agrisense AI — Smart Monitoring Instrument</title>
+  <script>
+    (function() {
+      const urlT = new URLSearchParams(window.location.search).get("theme");
+      const saved = localStorage.getItem("agrisense_theme");
+      const t = urlT || saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", t);
+      document.documentElement.style.colorScheme = t;
+    })();
+  </script>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <link rel="stylesheet" href="/css/style.css?v=20261210b">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
+</head>
+<body>
+  <!-- Accessible Skip to Main Content -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Slim System Banners -->
+  <div class="banner danger hidden" id="bannerBackend" role="alert">
+    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <span>Backend service unreachable. Retrying automatically...</span>
+  </div>
+  <div class="banner warn hidden" id="bannerStorage" role="alert">
+    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <span>Storage mode: in-memory fallback. Alerts are retained in session memory.</span>
+  </div>
+  <div id="connectionBanner" style="display:none;"><span id="connectionBannerMsg"></span></div>
+
+  <div class="app-layout">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="appSidebar" aria-label="Sidebar navigation">
+      <div class="sidebar-header">
+        <div class="sidebar-brand-icon">
+          <svg class="icon" style="width:22px; height:22px;"><use href="#icon-logo"></use></svg>
+        </div>
+        <div>
+          <span class="sidebar-brand-title">Agrisense AI</span>
+          <span style="display:none;" id="systemClock">SmartFarm IoT</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/" class="nav-link">
+          <svg class="icon"><use href="#icon-overview"></use></svg>
+          <span>Overview</span>
+        </a>
+        <a href="/alerts.html" class="nav-link active" aria-current="page">
+          <svg class="icon"><use href="#icon-bell"></use></svg>
+          <span>Alerts</span>
+          <span class="nav-counter" id="sidebarAlertCounter">0</span>
+        </a>
+        <a href="/poultry.html" class="nav-link">
+          <svg class="icon"><use href="#icon-poultry"></use></svg>
+          <span>Poultry</span>
+        </a>
+        <a href="/mushroom.html" class="nav-link">
+          <svg class="icon"><use href="#icon-mushroom"></use></svg>
+          <span>Mushroom</span>
+        </a>
+        <a href="/aquaculture.html" class="nav-link">
+          <svg class="icon"><use href="#icon-aquaculture"></use></svg>
+          <span>Aquaculture</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span style="font-weight: 500;">Field Instrument v2.0</span>
+        <span>Smart Thresholds &bull; Alert Engine</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <!-- Sticky Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title">Alerts</h1>
+        </div>
+
+        <div class="topbar-right">
+          <!-- Status Cluster: API, Storage, Device, Sensors -->
+          <div class="status-cluster" id="statusCluster" role="button" tabindex="0" aria-label="System status cluster" title="Click to view detailed system health">
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">API Online</span></div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Persistent</span></div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot warn"></span><span class="status-text">Awaiting</span></div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Sensors 3/4</span></div>
+          </div>
+
+          <!-- Prototype Mode Toggle Pill -->
+          <div class="prototype-toggle-wrapper" id="protoToggleWrapper" title="Toggle Prototype Mode (Simulated readings for uninstalled sensors vs Strict Hardware-only)">
+            <button type="button" class="btn-prototype-toggle active" id="btnProtoToggle" aria-pressed="true">
+              <span class="proto-dot"></span>
+              <span id="protoToggleLabel">Prototype Mode: ON</span>
+            </button>
+          </div>
+
+          <!-- Refresh Button -->
+          <button type="button" class="icon-btn" id="btnRefresh" title="Refresh alerts now" aria-label="Refresh alerts">
+            <svg class="icon"><use href="#icon-refresh"></use></svg>
+          </button>
+
+          <!-- Theme Switch Button -->
+          <button type="button" class="icon-btn btn-theme-toggle" id="btnThemeToggle" title="Toggle theme" aria-label="Toggle light and dark theme">
+            <svg class="icon"><use href="#icon-moon"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Container (Alert Management Only — No Graphs) -->
+      <main class="content-container" id="main-content">
+        <!-- A. Alert Summary -->
+        <section aria-labelledby="alerts-summary-heading">
+          <h2 class="card-title" id="alerts-summary-heading" style="margin-bottom: 10px;">Alert Summary</h2>
+          <div class="metric-grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 20px;">
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-label">TOTAL ACTIVE ALERTS</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="kpiActiveAlerts" style="color:var(--danger);">0</span>
+              </div>
+              <div class="metric-footer">
+                <span style="font-size:11px; color:var(--text-3);">Requires Attention</span>
+              </div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-label">CRITICAL ALERTS</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="kpiCriticalAlerts" style="color:var(--danger);">0</span>
+              </div>
+              <div class="metric-footer">
+                <span style="font-size:11px; color:var(--text-3);">Immediate Action</span>
+              </div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-label">WARNING ALERTS</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="kpiWarningAlerts" style="color:var(--warn);">0</span>
+              </div>
+              <div class="metric-footer">
+                <span style="font-size:11px; color:var(--text-3);">Caution Threshold</span>
+              </div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-label">ACKNOWLEDGED ALERTS</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="kpiAckAlerts" style="color:var(--accent);">0</span>
+              </div>
+              <div class="metric-footer">
+                <span style="font-size:11px; color:var(--text-3);">In Progress</span>
+              </div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-label">RESOLVED ALERTS</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="kpiResolvedAlerts" style="color:var(--ok);">0</span>
+              </div>
+              <div class="metric-footer">
+                <span style="font-size:11px; color:var(--text-3);">Completed</span>
+              </div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-label">PROTOTYPE / HW</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="kpiOriginAlerts" style="font-size:20px;">0 / 0</span>
+              </div>
+              <div class="metric-footer">
+                <span style="font-size:11px; color:var(--text-3);">Simulated vs Physical</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- B. Alert Filters -->
+        <section aria-label="Alerts Filter Toolbar" class="card" style="margin-bottom: 20px; padding: 14px 18px;">
+          <div class="alerts-filter-toolbar" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;">
+            <!-- Severity Filters -->
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:12px; font-weight:600; color:var(--text-2); text-transform:uppercase;">Severity:</span>
+              <div class="control-group" role="group" id="filterSeverityGroup">
+                <button type="button" class="btn-seg active" data-severity="all">All</button>
+                <button type="button" class="btn-seg" data-severity="critical">Critical</button>
+                <button type="button" class="btn-seg" data-severity="warning">Warning</button>
+                <button type="button" class="btn-seg" data-severity="info">Info</button>
+              </div>
+            </div>
+
+            <!-- Domain Filters -->
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:12px; font-weight:600; color:var(--text-2); text-transform:uppercase;">Domain:</span>
+              <div class="control-group" role="group" id="filterDomainGroup">
+                <button type="button" class="btn-seg active" data-domain="all">All</button>
+                <button type="button" class="btn-seg" data-domain="poultry">Poultry</button>
+                <button type="button" class="btn-seg" data-domain="mushroom">Mushroom</button>
+                <button type="button" class="btn-seg" data-domain="aquaculture">Aquaculture</button>
+              </div>
+            </div>
+
+            <!-- Status Filters -->
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:12px; font-weight:600; color:var(--text-2); text-transform:uppercase;">Status:</span>
+              <div class="control-group" role="group" id="filterStatusGroup">
+                <button type="button" class="btn-seg active" data-status="all">All</button>
+                <button type="button" class="btn-seg" data-status="active">Active</button>
+                <button type="button" class="btn-seg" data-status="acknowledged">Acknowledged</button>
+                <button type="button" class="btn-seg" data-status="resolved">Resolved</button>
+              </div>
+            </div>
+
+            <!-- Search Input -->
+            <div class="alerts-search-wrap" style="display:flex; align-items:center; gap:10px; margin-left:auto;">
+              <input type="text" id="alertSearchInput" aria-label="Search alerts by parameter, domain, or species" placeholder="Search parameter or species..." class="search-input" style="padding:6px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:12px; width:210px;">
+            </div>
+          </div>
+        </section>
+
+        <!-- C. Alert List & Actions -->
+        <section aria-labelledby="alerts-list-heading">
+          <h2 class="card-title" id="alerts-list-heading" style="margin-bottom: 12px;">Alert List</h2>
+          <div id="alertsContainer" style="display: flex; flex-direction: column; gap: 14px;">
+            <!-- Populated dynamically by alert controller -->
+            <div class="chart-empty-state">
+              <p>Loading alerts feed...</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Status Details Popover Modal -->
+  <div class="popover-backdrop hidden" id="statusPopover" role="dialog" aria-modal="true" aria-labelledby="statusPopoverTitle">
+    <div class="popover-card">
+      <div class="popover-header">
+        <h3 id="statusPopoverTitle">System Health &amp; Telemetry Provenance</h3>
+        <button type="button" class="icon-btn btn-popover-close" id="btnPopoverClose" aria-label="Close dialog">
+          <svg class="icon"><use href="#icon-minus"></use></svg>
+        </button>
+      </div>
+      <div class="popover-list" id="statusPopoverList"></div>
+    </div>
+  </div>
+
+  <!-- Scripts (Chart.js intentionally omitted from Alerts page) -->
+  <script src="/js/icons.js?v=20261210b"></script>
+  <script src="/js/theme.js?v=20261210b"></script>
+  <script src="/js/api.js?v=20261210b"></script>
+  <script src="/js/status-cluster.js?v=20261210b"></script>
+  <script>
+    /**
+     * Alerts Page Controller
+     */
+    class AlertsPageController {
+      constructor() {
+        this.currentDomain = "all";
+        this.currentSeverity = "all";
+        this.currentStatus = "all";
+        this.searchQuery = "";
+        this.alerts = [];
+        this.summary = {};
+      }
+
+      async init() {
+        this.bindEvents();
+        await this.refresh();
+        // Periodic background poll every 10 seconds
+        setInterval(() => this.refresh(), 10000);
+      }
+
+      bindEvents() {
+        // Domain filters
+        document.querySelectorAll("#filterDomainGroup .btn-seg").forEach(btn => {
+          btn.addEventListener("click", () => {
+            document.querySelectorAll("#filterDomainGroup .btn-seg").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            this.currentDomain = btn.dataset.domain;
+            this.refresh();
+          });
+        });
+
+        // Severity filters
+        document.querySelectorAll("#filterSeverityGroup .btn-seg").forEach(btn => {
+          btn.addEventListener("click", () => {
+            document.querySelectorAll("#filterSeverityGroup .btn-seg").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            this.currentSeverity = btn.dataset.severity;
+            this.refresh();
+          });
+        });
+
+        // Status filters
+        document.querySelectorAll("#filterStatusGroup .btn-seg").forEach(btn => {
+          btn.addEventListener("click", () => {
+            document.querySelectorAll("#filterStatusGroup .btn-seg").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            this.currentStatus = btn.dataset.status;
+            this.refresh();
+          });
+        });
+
+        // Search input
+        const searchInput = document.getElementById("alertSearchInput");
+        if (searchInput) {
+          let debounceTimer;
+          searchInput.addEventListener("input", (e) => {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+              this.searchQuery = e.target.value.trim();
+              this.refresh();
+            }, 300);
+          });
+        }
+
+        // Refresh button
+        const btnRefresh = document.getElementById("btnRefresh");
+        if (btnRefresh) {
+          btnRefresh.addEventListener("click", () => this.refresh());
+        }
+
+        // Prototype Mode toggle button
+        const btnProtoToggle = document.getElementById("btnProtoToggle");
+        if (btnProtoToggle) {
+          btnProtoToggle.addEventListener("click", async () => {
+            try {
+              const current = await window.FarmAPI.getPrototypeMode();
+              const nextState = !current.enabled;
+              await window.FarmAPI.togglePrototypeMode(nextState);
+              this.updateProtoToggleButton(nextState);
+              await this.refresh();
+            } catch (err) {
+              console.error("Failed to toggle prototype mode:", err);
+            }
+          });
+        }
+      }
+
+      updateProtoToggleButton(enabled) {
+        const btn = document.getElementById("btnProtoToggle");
+        const lbl = document.getElementById("protoToggleLabel");
+        if (!btn || !lbl) return;
+        if (enabled) {
+          btn.classList.add("active");
+          btn.setAttribute("aria-pressed", "true");
+          lbl.textContent = "Prototype Mode: ON";
+          btn.title = "Prototype Demonstration Mode is ON (generating simulated telemetry for uninstalled physical sensors)";
+        } else {
+          btn.classList.remove("active");
+          btn.setAttribute("aria-pressed", "false");
+          lbl.textContent = "Prototype Mode: OFF";
+          btn.title = "Prototype Mode is OFF (Strict hardware monitoring only; missing sensors show as Unavailable)";
+        }
+      }
+
+      async refresh() {
+        try {
+          const options = { limit: 200 };
+          if (this.currentDomain !== "all") options.domain = this.currentDomain;
+          if (this.currentSeverity !== "all") options.severity = this.currentSeverity;
+          if (this.currentStatus !== "all") options.status = this.currentStatus;
+          if (this.searchQuery) options.search = this.searchQuery;
+
+          // Sync prototype toggle & live status cluster alongside alerts
+          const [protoRes, data, healthRes, summaryRes] = await Promise.all([
+            window.FarmAPI.getPrototypeMode(),
+            window.FarmAPI.getAlerts(options),
+            window.FarmAPI.getHealth().catch(() => null),
+            window.FarmAPI.getDashboardSummary().catch(() => null),
+          ]);
+          this.updateProtoToggleButton(protoRes.enabled);
+          if (window.StatusCluster) {
+            window.StatusCluster.update(healthRes, summaryRes?.recent_telemetry || []);
+          }
+          const sevRank = { critical: 3, danger: 3, warning: 2, info: 1, information: 1 };
+          const statusRank = { active: 3, new: 3, acknowledged: 2, resolved: 1 };
+          this.alerts = [...(data.alerts || [])].sort((a, b) => {
+            const sa = statusRank[(a.status || "active").toLowerCase()] || 0;
+            const sb = statusRank[(b.status || "active").toLowerCase()] || 0;
+            if (sa !== sb) return sb - sa;
+            const rA = sevRank[(a.severity || "info").toLowerCase()] || 0;
+            const rB = sevRank[(b.severity || "info").toLowerCase()] || 0;
+            if (rA !== rB) return rB - rA;
+            const tA = window.FarmAPI.parseUtcDate(a.triggered_at || a.created_at)?.getTime() || 0;
+            const tB = window.FarmAPI.parseUtcDate(b.triggered_at || b.created_at)?.getTime() || 0;
+            return tB - tA;
+          });
+          this.summary = data.summary || {};
+
+          this.renderSummaryKPIs();
+          this.renderAlertCards();
+        } catch (err) {
+          console.error("Failed to refresh alerts:", err);
+          const container = document.getElementById("alertsContainer");
+          if (container) {
+            container.innerHTML = `<div class="chart-empty-state"><p>Unable to load alerts. Ensure backend is running.</p></div>`;
+          }
+        }
+      }
+
+      renderSummaryKPIs() {
+        const s = this.summary;
+        const elActive = document.getElementById("kpiActiveAlerts");
+        const elCrit = document.getElementById("kpiCriticalAlerts");
+        const elWarn = document.getElementById("kpiWarningAlerts");
+        const elAck = document.getElementById("kpiAckAlerts");
+        const elRes = document.getElementById("kpiResolvedAlerts");
+        const elOrigin = document.getElementById("kpiOriginAlerts");
+        const elSidebar = document.getElementById("sidebarAlertCounter");
+
+        if (elActive) elActive.textContent = s.total_active || 0;
+        if (elCrit) elCrit.textContent = s.critical_count || 0;
+        if (elWarn) elWarn.textContent = s.warning_count || 0;
+        if (elAck) elAck.textContent = s.acknowledged_count || 0;
+        if (elRes) elRes.textContent = s.resolved_count || 0;
+        if (elOrigin) elOrigin.textContent = `${s.prototype_generated_count || 0} / ${s.hardware_generated_count || 0}`;
+        if (elSidebar) {
+          elSidebar.textContent = s.total_active || 0;
+          elSidebar.style.display = (s.total_active > 0) ? "inline-block" : "none";
+        }
+      }
+
+      renderAlertCards() {
+        const container = document.getElementById("alertsContainer");
+        if (!container) return;
+
+        if (this.alerts.length === 0) {
+          container.innerHTML = `
+            <div class="card" style="padding: 36px; text-align: center; color: var(--text-3);">
+              <svg class="icon" style="width: 32px; height: 32px; margin: 0 auto 12px; color: var(--accent);"><use href="#icon-check"></use></svg>
+              <div style="font-weight: 600; font-size: 15px; color: var(--text); margin-bottom: 4px;">No Matching Alerts</div>
+              <div style="font-size: 13px;">No real-time or historical alerts match your current filters. Parameters are within configured safe limits.</div>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = this.alerts.map(a => {
+          const isCritical = a.severity === "critical";
+          const isWarning = a.severity === "warning";
+          const sevColor = isCritical ? "#ef4444" : (isWarning ? "#f59e0b" : "#3b82f6");
+          const sevBg = isCritical ? "rgba(239, 68, 68, 0.08)" : (isWarning ? "rgba(245, 158, 11, 0.08)" : "rgba(59, 130, 246, 0.08)");
+          const sevBorder = isCritical ? "rgba(239, 68, 68, 0.3)" : (isWarning ? "rgba(245, 158, 11, 0.3)" : "rgba(59, 130, 246, 0.3)");
+
+          const isResolved = a.status === "resolved";
+          const isAck = a.status === "acknowledged";
+          const cardOpacity = isResolved ? "0.68" : "1.0";
+          const paramLabel = window.FarmAPI.getParameterLabel(a.parameter_id || "");
+          const triggeredDate = window.FarmAPI.parseUtcDate(a.triggered_at || a.created_at);
+          const relTime = window.FarmAPI.formatRelativeTime(a.triggered_at || a.created_at);
+          const exactTime = triggeredDate ? triggeredDate.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+
+          return `
+            <article class="card alert-card" data-alert-id="${a.id}" style="opacity: ${cardOpacity}; border-left: 4px solid ${sevColor}; padding: 18px 20px;">
+              <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+                  <span class="risk-pill ${isCritical ? 'high' : (isWarning ? 'moderate' : 'low')}" style="text-transform: uppercase; font-size: 11px; padding: 3px 8px;">
+                    ${a.severity}
+                  </span>
+                  <span style="font-weight: 700; font-size: 15px; color: var(--text);">${a.title}</span>
+                  <span class="alert-status-chip ${a.status || 'active'}">${a.status || 'active'}</span>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+                  <span class="badge-prov ${a.is_simulated ? 'simulated' : 'hardware'}">
+                    <span class="dot"></span>
+                    ${a.is_simulated ? 'Prototype Data' : 'Physical Hardware'}
+                  </span>
+                  <span style="font-size: 12px; color: var(--text-3); font-family: var(--font-mono);" title="${exactTime}">
+                    ${relTime}${exactTime ? ` (${exactTime})` : ""}
+                  </span>
+                </div>
+              </header>
+
+              <!-- Meta Row -->
+              <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-2); margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border);">
+                <span>Domain: <strong style="color:var(--text); text-transform: capitalize;">${a.domain_code}</strong></span>
+                <span>Farm / Species: <strong style="color:var(--text); text-transform: capitalize;">Unit #${a.farm_unit_id} &bull; ${a.species_id.replace(/_/g, ' ')}</strong></span>
+                <span>Parameter: <strong style="color:var(--text);">${paramLabel}</strong></span>
+                <span>Current: <strong style="color:${sevColor};">${a.observed_value} ${a.unit}</strong> (Expected Limit: <strong>${a.threshold_limit} ${a.unit}</strong>)</span>
+                <span>Status: <strong style="text-transform: capitalize; color: ${isResolved ? 'var(--ok)' : (isAck ? 'var(--accent)' : sevColor)}">${a.status}</strong></span>
+              </div>
+
+              <!-- Structured Explanations -->
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 14px;">
+                <div style="background: var(--subtle); padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                  <div style="font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; margin-bottom: 4px;">WHAT HAPPENED & WHY</div>
+                  <div style="font-size: 12px; color: var(--text-2); line-height: 1.5;">${a.reason}</div>
+                </div>
+
+                <div style="background: var(--subtle); padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                  <div style="font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; margin-bottom: 4px;">POTENTIAL BIOLOGICAL IMPACT</div>
+                  <div style="font-size: 12px; color: var(--text-2); line-height: 1.5;">${a.impact}</div>
+                </div>
+
+                <div style="background: ${sevBg}; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid ${sevBorder}; grid-column: 1 / -1;">
+                  <div style="font-size: 11px; font-weight: 700; color: ${sevColor}; text-transform: uppercase; margin-bottom: 4px;">RECOMMENDED CORRECTIVE ACTION</div>
+                  <div style="font-size: 12px; color: var(--text); line-height: 1.5; white-space: pre-line;">${a.action}</div>
+                </div>
+              </div>
+
+              <!-- Action Bar -->
+              <footer style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px;">
+                ${!isResolved && !isAck ? `
+                  <button type="button" class="btn-seg btn-ack" data-id="${a.id}" style="font-size: 12px; padding: 6px 14px;">
+                    Acknowledge
+                  </button>
+                ` : ''}
+                ${!isResolved ? `
+                  <button type="button" class="btn-seg btn-resolve" data-id="${a.id}" style="font-size: 12px; padding: 6px 14px; background: var(--accent); color: #fff;">
+                    Mark Resolved
+                  </button>
+                ` : `
+                  <span style="font-size: 12px; color: var(--text-3);">
+                    Resolved at ${(window.FarmAPI.parseUtcDate(a.resolved_at || a.created_at) || new Date()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                    ${a.resolved_by ? `by ${a.resolved_by}` : ''}
+                  </span>
+                `}
+              </footer>
+            </article>
+          `;
+        }).join("");
+
+        // Attach action handlers
+        container.querySelectorAll(".btn-ack").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.dataset.id;
+            btn.disabled = true;
+            try {
+              await window.FarmAPI.acknowledgeAlert(id, "Demonstration Guide Evaluator");
+              await this.refresh();
+            } catch (err) {
+              console.error("Failed to acknowledge alert:", err);
+            }
+          });
+        });
+
+        container.querySelectorAll(".btn-resolve").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.dataset.id;
+            btn.disabled = true;
+            try {
+              await window.FarmAPI.resolveAlert(id, "Demonstration Guide Evaluator");
+              await this.refresh();
+            } catch (err) {
+              console.error("Failed to resolve alert:", err);
+            }
+          });
+        });
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const controller = new AlertsPageController();
+      controller.init();
+    });
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,102 @@
+{
+  "model_id": "poultry_broiler_heat_stress",
+  "version": "1.0.0",
+  "domain": "poultry",
+  "species": "broiler_chicken",
+  "dataset": "Mendeley Broiler Chickens Environmental Monitoring (Summer & Winter)",
+  "train_samples": 1536,
+  "test_samples": 384,
+  "features": [
+    "indoor_temperature",
+    "relative_humidity",
+    "ammonia_ppm",
+    "co2_ppm",
+    "bird_age_days"
+  ],
+  "feature_importances": {
+    "indoor_temperature": 0.6361,
+    "relative_humidity": 0.1209,
+    "ammonia_ppm": 0.0071,
+    "co2_ppm": 0.013,
+    "bird_age_days": 0.223
+  },
+  "classes": [
+    "Comfort",
+    "Mild Stress",
+    "Moderate Stress",
+    "Severe Stress"
+  ],
+  "metrics": {
+    "balanced_accuracy": 0.9388,
+    "confusion_matrix": [
+      [
+        150,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        125,
+        1,
+        0
+      ],
+      [
+        1,
+        1,
+        85,
+        2
+      ],
+      [
+        0,
+        0,
+        3,
+        14
+      ]
+    ],
+    "classification_report": {
+      "Comfort": {
+        "precision": 0.9803921568627451,
+        "recall": 1.0,
+        "f1-score": 0.9900990099009901,
+        "support": 150.0
+      },
+      "Mild Stress": {
+        "precision": 0.9920634920634921,
+        "recall": 0.9765625,
+        "f1-score": 0.984251968503937,
+        "support": 128.0
+      },
+      "Moderate Stress": {
+        "precision": 0.9550561797752809,
+        "recall": 0.9550561797752809,
+        "f1-score": 0.9550561797752809,
+        "support": 89.0
+      },
+      "Severe Stress": {
+        "precision": 0.875,
+        "recall": 0.8235294117647058,
+        "f1-score": 0.8484848484848485,
+        "support": 17.0
+      },
+      "accuracy": 0.9739583333333334,
+      "macro avg": {
+        "precision": 0.9506279571753795,
+        "recall": 0.9387870228849966,
+        "f1-score": 0.9444730016662641,
+        "support": 384.0
+      },
+      "weighted avg": {
+        "precision": 0.9737446627956738,
+        "recall": 0.9739583333333334,
+        "f1-score": 0.9737587132236846,
+        "support": 384.0
+      }
+    }
+  },
+  "baseline_comparison": {
+    "dummy_most_frequent": {
+      "balanced_accuracy": 0.25
+    }
+  }
+}
