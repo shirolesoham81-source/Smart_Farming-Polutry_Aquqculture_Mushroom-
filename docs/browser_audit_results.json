@@ -1,0 +1,290 @@
+{
+  "pages_verified": [
+    "Overview",
+    "Poultry",
+    "Mushroom",
+    "Aquaculture",
+    "Alerts"
+  ],
+  "species_verified": {
+    "poultry": {
+      "broiler_chicken": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "layer_chicken": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "country_chicken_desi": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "turkey": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      }
+    },
+    "mushroom": {
+      "oyster_mushroom": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "moist": "241",
+        "aqi": "170",
+        "co2": "839",
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "button_mushroom": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "moist": "241",
+        "aqi": "170",
+        "co2": "871",
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "milky_mushroom": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "moist": "241",
+        "aqi": "170",
+        "co2": "856",
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "shiitake": {
+        "temp": 27.6,
+        "rh": 60.0,
+        "moist": "241",
+        "aqi": "170",
+        "co2": "843",
+        "badge": "Hardware Live",
+        "header_badge": "ESP32 Hardware Online"
+      }
+    },
+    "aquaculture": {
+      "tilapia": {
+        "water_temp": {
+          "title": "AMBIENT TEMPERATURE PROXY",
+          "val": "27.6",
+          "badge": "Ambient Temperature Proxy",
+          "is_unavailable": false
+        },
+        "do": {
+          "title": "DISSOLVED OXYGEN",
+          "val": "6.2",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "ph": {
+          "title": "PH LEVEL",
+          "val": "7.4",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "nh3": {
+          "title": "AMMONIA (TOXIC NH\u2083)",
+          "val": "0.1",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "rohu": {
+        "water_temp": {
+          "title": "AMBIENT TEMPERATURE PROXY",
+          "val": "27.6",
+          "badge": "Ambient Temperature Proxy",
+          "is_unavailable": false
+        },
+        "do": {
+          "title": "DISSOLVED OXYGEN",
+          "val": "6.3",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "ph": {
+          "title": "PH LEVEL",
+          "val": "7.4",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "nh3": {
+          "title": "AMMONIA (TOXIC NH\u2083)",
+          "val": "0.2",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "catla": {
+        "water_temp": {
+          "title": "AMBIENT TEMPERATURE PROXY",
+          "val": "27.6",
+          "badge": "Ambient Temperature Proxy",
+          "is_unavailable": false
+        },
+        "do": {
+          "title": "DISSOLVED OXYGEN",
+          "val": "6.3",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "ph": {
+          "title": "PH LEVEL",
+          "val": "7.5",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "nh3": {
+          "title": "AMMONIA (TOXIC NH\u2083)",
+          "val": "0.2",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "header_badge": "ESP32 Hardware Online"
+      },
+      "common_carp": {
+        "water_temp": {
+          "title": "AMBIENT TEMPERATURE PROXY",
+          "val": "27.6",
+          "badge": "Ambient Temperature Proxy",
+          "is_unavailable": false
+        },
+        "do": {
+          "title": "DISSOLVED OXYGEN",
+          "val": "6.2",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "ph": {
+          "title": "PH LEVEL",
+          "val": "7.4",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "nh3": {
+          "title": "AMMONIA (TOXIC NH\u2083)",
+          "val": "0.2",
+          "badge": "Prototype Data (Simulated)",
+          "is_unavailable": false
+        },
+        "header_badge": "ESP32 Hardware Online"
+      }
+    }
+  },
+  "temperature_synchronization": {
+    "poultry_temps": {
+      "broiler": 27.6,
+      "layer": 27.6,
+      "country": 27.6,
+      "turkey": 27.6
+    },
+    "mushroom_temps": {
+      "oyster": 27.6,
+      "button": 27.6,
+      "milky": 27.6,
+      "shiitake": 27.6
+    },
+    "diff_direct": 0.0,
+    "diff_cross": 0.0,
+    "poultry_consistent": true,
+    "mushroom_consistent": true,
+    "is_synchronized": true
+  },
+  "badges_verified": {},
+  "prototype_mode_test": {
+    "demo_off": [
+      {
+        "title": "WATER TEMPERATURE",
+        "val": "28.8",
+        "badge": "Stale Hardware",
+        "is_unavail": false
+      },
+      {
+        "title": "DISSOLVED OXYGEN",
+        "val": "6.8",
+        "badge": "Stale Hardware",
+        "is_unavail": false
+      },
+      {
+        "title": "PH LEVEL",
+        "val": "7.6",
+        "badge": "Stale Hardware",
+        "is_unavail": false
+      },
+      {
+        "title": "TURBIDITY",
+        "val": "Unavailable",
+        "badge": "Unavailable",
+        "is_unavail": true
+      },
+      {
+        "title": "AMMONIA (TOXIC NH\u2083)",
+        "val": "Unavailable",
+        "badge": "Unavailable",
+        "is_unavail": true
+      }
+    ],
+    "demo_on": [
+      {
+        "title": "AMBIENT TEMPERATURE PROXY",
+        "val": "27.6",
+        "badge": "Ambient Temperature Proxy",
+        "is_unavail": false
+      },
+      {
+        "title": "DISSOLVED OXYGEN",
+        "val": "6.1",
+        "badge": "Prototype Data (Simulated)",
+        "is_unavail": false
+      },
+      {
+        "title": "PH LEVEL",
+        "val": "7.4",
+        "badge": "Prototype Data (Simulated)",
+        "is_unavail": false
+      },
+      {
+        "title": "TURBIDITY",
+        "val": "18.6",
+        "badge": "Prototype Data (Simulated)",
+        "is_unavail": false
+      },
+      {
+        "title": "AMMONIA (TOXIC NH\u2083)",
+        "val": "0.2",
+        "badge": "Prototype Data (Simulated)",
+        "is_unavail": false
+      }
+    ]
+  },
+  "alerts_verified": {
+    "total_cards": 45,
+    "kpi_active": "8",
+    "kpi_critical": "5",
+    "kpi_warning": "3",
+    "kpi_resolved": "37",
+    "kpi_origin": "5 / 40"
+  },
+  "screenshots_captured": [
+    "D:\\New folder\\Desktop\\SEM 3\\EDI\\docs\\screenshots\\01_overview.png",
+    "D:\\New folder\\Desktop\\SEM 3\\EDI\\docs\\screenshots\\02_poultry_species.png",
+    "D:\\New folder\\Desktop\\SEM 3\\EDI\\docs\\screenshots\\03_mushroom_species.png",
+    "D:\\New folder\\Desktop\\SEM 3\\EDI\\docs\\screenshots\\04_aquaculture_species.png",
+    "D:\\New folder\\Desktop\\SEM 3\\EDI\\docs\\screenshots\\05_alerts_page.png",
+    "D:\\New folder\\Desktop\\SEM 3\\EDI\\docs\\screenshots\\06_prototype_off.png",
+    "D:\\New folder\\Desktop\\SEM 3\\EDI\\docs\\screenshots\\07_prototype_on.png"
+  ],
+  "console_errors": [],
+  "failures": []
+}

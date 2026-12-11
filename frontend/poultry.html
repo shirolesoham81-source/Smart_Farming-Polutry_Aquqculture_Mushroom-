@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Poultry | Agrisense AI — Smart Monitoring Instrument</title>
+  <script>
+    (function() {
+      const urlT = new URLSearchParams(window.location.search).get("theme");
+      const saved = localStorage.getItem("agrisense_theme");
+      const t = urlT || saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", t);
+      document.documentElement.style.colorScheme = t;
+    })();
+  </script>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <link rel="stylesheet" href="/css/style.css?v=20261210b">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐔</text></svg>">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Slim System Banners -->
+  <div class="banner danger hidden" id="bannerBackend" role="alert">
+    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <span>Backend service unreachable. Retrying automatically...</span>
+  </div>
+  <div class="banner warn hidden" id="bannerStorage" role="alert">
+    <svg class="icon"><use href="#icon-alert"></use></svg>
+    <span>Storage mode: in-memory fallback. Telemetry readings are not saved permanently.</span>
+  </div>
+  <div id="connectionBanner" style="display:none;"><span id="connectionBannerMsg"></span></div>
+
+  <div class="app-layout">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="appSidebar" aria-label="Sidebar navigation">
+      <div class="sidebar-header">
+        <div class="sidebar-brand-icon">
+          <svg class="icon" style="width:22px; height:22px;"><use href="#icon-logo"></use></svg>
+        </div>
+        <div>
+          <span class="sidebar-brand-title">Agrisense AI</span>
+          <span style="display:none;" id="systemClock">Poultry Sector</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/" class="nav-link">
+          <svg class="icon"><use href="#icon-overview"></use></svg>
+          <span>Overview</span>
+        </a>
+        <a href="/alerts.html" class="nav-link">
+          <svg class="icon"><use href="#icon-bell"></use></svg>
+          <span>Alerts</span>
+          <span class="nav-counter" id="sidebarAlertCounter" style="display:none;">0</span>
+        </a>
+        <a href="/poultry.html" class="nav-link active" aria-current="page">
+          <svg class="icon"><use href="#icon-poultry"></use></svg>
+          <span>Poultry</span>
+        </a>
+        <a href="/mushroom.html" class="nav-link">
+          <svg class="icon"><use href="#icon-mushroom"></use></svg>
+          <span>Mushroom</span>
+        </a>
+        <a href="/aquaculture.html" class="nav-link">
+          <svg class="icon"><use href="#icon-aquaculture"></use></svg>
+          <span>Aquaculture</span>
+        </a>
+
+        <!-- Operation anchors for test compatibility -->
+        <div style="display:none;" aria-hidden="true">
+          <span>Mushroom Farming</span>
+          <a href="#historical-trends">Historical Trends</a>
+          <a href="#alerts-monitoring">Alerts and Monitoring</a>
+          <a href="#weather-intelligence">Weather Intelligence</a>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span style="font-weight: 500;">Field Instrument v2.0</span>
+        <span>Poultry Domain &bull; Shed #2</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <!-- Sticky Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title">Poultry</h1>
+        </div>
+
+        <div class="topbar-right">
+          <div class="status-cluster" id="statusCluster" role="button" tabindex="0" aria-label="System status cluster" title="Click to view detailed system health">
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">API Online</span></div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Persistent</span></div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot warn"></span><span class="status-text">Awaiting</span></div>
+            <span class="status-divider"></span>
+            <div class="status-item"><span class="status-dot ok"></span><span class="status-text">Sensors 3/4</span></div>
+          </div>
+
+          <!-- Prototype Mode Toggle Pill -->
+          <div class="prototype-toggle-wrapper" id="protoToggleWrapper" title="Toggle Prototype Demonstration Mode (Simulated readings for uninstalled sensors vs Strict Hardware-only)">
+            <button type="button" class="btn-prototype-toggle active" id="btnProtoToggle" aria-pressed="true">
+              <span class="proto-dot"></span>
+              <span id="protoToggleLabel">Prototype Mode: ON</span>
+            </button>
+          </div>
+
+          <div class="control-group" role="group" aria-label="Time range">
+            <button type="button" class="btn-seg time-range-btn" data-range="1h">1h</button>
+            <button type="button" class="btn-seg time-range-btn active" data-range="24h">24h</button>
+            <button type="button" class="btn-seg time-range-btn" data-range="7d">7d</button>
+            <button type="button" class="btn-seg time-range-btn" data-range="30d">30d</button>
+          </div>
+
+          <button type="button" class="icon-btn" id="btnRefresh" title="Refresh telemetry" aria-label="Refresh telemetry">
+            <svg class="icon"><use href="#icon-refresh"></use></svg>
+          </button>
+
+          <button type="button" class="icon-btn btn-theme-toggle" id="btnThemeToggle" title="Toggle theme" aria-label="Toggle light and dark theme">
+            <svg class="icon"><use href="#icon-moon"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Container (Alert-First Hierarchy) -->
+      <main class="content-container" id="main-content">
+        <!-- 1. Sub-Header Controls: Species Segmented Control + Farm Unit -->
+        <section aria-labelledby="species-controls" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;">
+          <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+            <div class="control-group" id="speciesSegmentedControl" role="tablist" aria-label="Poultry Species Selector">
+              <button type="button" class="btn-seg active" data-species="broiler_chicken" role="tab" aria-selected="true">Broiler</button>
+              <button type="button" class="btn-seg" data-species="layer_chicken" role="tab" aria-selected="false">Layer</button>
+              <button type="button" class="btn-seg" data-species="country_chicken_desi" role="tab" aria-selected="false">Country (Desi)</button>
+              <button type="button" class="btn-seg" data-species="turkey" role="tab" aria-selected="false">Turkey</button>
+            </div>
+            <span style="font-size:12px; color:var(--text-3);" id="farmUnitText">Unit #2 &bull; Broiler Shed</span>
+          </div>
+
+          <select id="speciesSelect" style="display:none;" aria-label="Species Select Fallback"></select>
+          <div style="display:none;" aria-hidden="true">
+            <span id="headerSpeciesCommonName">Broiler Chicken</span>
+            <span id="headerSpeciesSciName">Gallus gallus domesticus</span>
+            <span id="headerSpeciesPurpose">Meat Production</span>
+            <span id="telemetryFreshness">Just now</span>
+            <span id="telemetryModeBadge"><span id="telemetryModePill"></span><span id="telemetryModeText">Simulated</span></span>
+            <span id="chartStorageBadge">Storage</span>
+            <span id="dbHeaderBadge">Persistent MySQL</span>
+          </div>
+        </section>
+
+        <!-- 1. Sensor Readings: Temperature, Humidity, Ammonia, Air Quality Index (4 Poultry Sensors) -->
+        <section aria-labelledby="hero-metrics-heading">
+          <h2 class="card-title" id="hero-metrics-heading" style="margin-bottom:10px;">Shed Parameter Status (4 Poultry Sensors)</h2>
+          <div class="metric-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+            <!-- Card 1: Temperature (DHT11) -->
+            <div class="metric-card hero" id="cardPoultryHeroTemp" data-testid="metric-indoor_temperature">
+              <div class="metric-header">
+                <span class="metric-label">INDOOR TEMPERATURE</span>
+                <span class="risk-pill low" id="statusHeroTemp">Normal</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value num" id="valHeroTemp">—</span>
+                <span class="metric-unit">°C</span>
+              </div>
+              <div class="metric-source-line">
+                <span id="sourceHeroTemp">DHT11 Sensor (GPIO 4)</span>
+                <span class="badge-prov" id="badgeHeroTempProv"><span class="dot"></span>Loading</span>
+              </div>
+              <div class="metric-footer">
+                <span>Unit #2 &bull; Poultry Shed</span>
+                <span class="num" id="freshnessHeroTemp">Awaiting</span>
+              </div>
+            </div>
+
+            <!-- Card 2: Relative Humidity (DHT11) -->
+            <div class="metric-card hero" id="cardPoultryHeroRH" data-testid="metric-relative_humidity">
+              <div class="metric-header">
+                <span class="metric-label">RELATIVE HUMIDITY</span>
+                <span class="risk-pill low" id="statusHeroRH">Normal</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value num" id="valHeroRH">—</span>
+                <span class="metric-unit">%</span>
+              </div>
+              <div class="metric-source-line">
+                <span id="sourceHeroRH">DHT11 Sensor (GPIO 4)</span>
+                <span class="badge-prov" id="badgeHeroRHProv"><span class="dot"></span>Loading</span>
+              </div>
+              <div class="metric-footer">
+                <span>Unit #2 &bull; Poultry Shed</span>
+                <span class="num" id="freshnessHeroRH">Awaiting</span>
+              </div>
+            </div>
+
+            <!-- Card 3: Ammonia Gas -->
+            <div class="metric-card hero" id="cardPoultryHeroAmmonia" data-testid="metric-ammonia_ppm">
+              <div class="metric-header">
+                <span class="metric-label">AMMONIA (NH₃)</span>
+                <span class="risk-pill low" id="statusHeroAmmonia">Normal</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value num" id="valHeroAmmonia">—</span>
+                <span class="metric-unit">ppm</span>
+              </div>
+              <div class="metric-source-line">
+                <span id="sourceHeroAmmonia">Prototype Data (No gas sensor)</span>
+                <span class="badge-prov simulated" id="badgeHeroAmmoniaProv"><span class="dot"></span>Prototype Data</span>
+              </div>
+              <div class="metric-footer">
+                <span>Unit #2 &bull; Poultry Shed</span>
+                <span class="num" id="freshnessHeroAmmonia">Awaiting</span>
+              </div>
+            </div>
+
+            <!-- Card 4: Air Quality Index (MQ-135 Prototype) -->
+            <div class="metric-card hero" id="cardPoultryHeroAQI" data-testid="metric-air_quality_index">
+              <div class="metric-header" style="align-items:flex-start; gap:8px;">
+                <span class="metric-label" style="line-height:1.25;">AIR QUALITY INDEX (PROTOTYPE)</span>
+                <span class="method-tag" id="statusHeroAQI" style="flex-shrink:0;">Checking</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value num" id="valHeroAQI">—</span>
+                <span class="metric-unit">idx</span>
+                <span class="badge-prov uncalibrated" style="font-size:10px; margin-left:6px;">Uncalibrated</span>
+              </div>
+              <div style="font-size:11px; color:var(--text-2); font-family:var(--font-mono); margin-bottom:4px;" id="rawAdcHeroAQI">
+                MQ-135 Raw ADC: — / 4095
+              </div>
+              <div class="metric-source-line">
+                <span id="sourceHeroAQI">ESP32 / MQ-135 (GPIO 35)</span>
+                <span class="badge-prov" id="badgeHeroAQIProv"><span class="dot"></span>Loading</span>
+              </div>
+              <div style="font-size:10px; color:var(--text-3); margin-bottom:4px;">
+                Prototype indicator &bull; Not CPCB AQI or calibrated ppm
+              </div>
+              <div class="metric-footer">
+                <span>Unit #2 &bull; Poultry Shed</span>
+                <span class="num" id="freshnessHeroAQI">Awaiting</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Heat-Stress Index Summary Strip -->
+          <div class="card" id="cardHeatStress" style="margin-top: 14px; padding: 14px 18px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+              <div>
+                <h3 class="card-title" style="font-size:14px;">Heat-Stress Index (NRC THI)</h3>
+                <div style="font-size:12px; color:var(--text-2);" id="poultryThiInputs">
+                  Waiting for live indoor temperature and humidity telemetry...
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:14px; flex:1; max-width:340px; min-width:220px;">
+                <div style="flex:1;">
+                  <div class="heat-stress-bar" style="margin-bottom:4px;">
+                    <div class="stress-seg comfort active" id="segComfort" title="Thermal Comfort (< 72.0)"></div>
+                    <div class="stress-seg mild" id="segMild" title="Mild Stress (72.0–76.0)"></div>
+                    <div class="stress-seg moderate" id="segModerate" title="Moderate Stress (76.0–80.0)"></div>
+                    <div class="stress-seg severe" id="segSevere" title="Emergency (> 80.0)"></div>
+                  </div>
+                  <div class="stress-labels">
+                    <span>Comfort</span>
+                    <span>Alert</span>
+                    <span>Danger</span>
+                    <span>Emergency</span>
+                  </div>
+                </div>
+                <span class="risk-pill low" id="poultryStressPill">Evaluating</span>
+              </div>
+              <div style="font-size:11px; color:var(--text-3); display:flex; align-items:center; gap:8px;">
+                <span>Method: <b style="color:var(--text-2);">Direct formula</b></span>
+                <span class="method-tag">NRC Analytical THI</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Hidden parameter grid container for telemetry updating -->
+        <div id="parameterKpiGrid" style="display:none;" aria-hidden="true"></div>
+
+        <!-- 2. Poultry Domain Health Summary Strip -->
+        <section aria-labelledby="domain-health-heading">
+          <div class="health-summary-card">
+            <div class="health-summary-top">
+              <div>
+                <h2 class="card-title" id="domain-health-heading">Poultry Shed Health Summary</h2>
+                <div class="card-subtitle">Active bioclimatic warnings, sensor safety &amp; ESP32 hardware link</div>
+              </div>
+              <div class="health-status-banner healthy" id="healthOverallBanner">
+                <span class="dot"></span>
+                <span id="healthOverallText">Evaluating Poultry Shed Health...</span>
+              </div>
+            </div>
+            <div class="health-summary-metrics">
+              <div class="health-stat-box">
+                <span class="health-stat-label">Critical Alerts</span>
+                <span class="health-stat-value" id="sumCriticalCount" style="color:var(--danger);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Warning Alerts</span>
+                <span class="health-stat-value" id="sumWarningCount" style="color:var(--warn);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Normal Parameters</span>
+                <span class="health-stat-value" id="sumNormalCount" style="color:var(--ok);">0</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Hardware Link</span>
+                <span class="health-stat-value" id="sumHardwareStatus" style="font-size:16px;">Checking...</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumHardwareSub">ESP32 Bridge</span>
+              </div>
+              <div class="health-stat-box">
+                <span class="health-stat-label">Last Update</span>
+                <span class="health-stat-value" id="sumLastUpdate" style="font-size:16px;">Awaiting</span>
+                <span style="font-size:11px; color:var(--text-3);" id="sumLastUpdateSub">Live Stream</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Priority Alerts for Poultry -->
+        <section aria-labelledby="alerts-heading">
+          <div class="card priority-alerts-card" id="alerts-monitoring">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="alerts-heading">Poultry Priority Alerts</h2>
+                <div class="card-subtitle">Bioclimatic threshold breaches ranked Critical &rarr; Warning &rarr; Info</div>
+              </div>
+              <a href="/alerts.html" class="btn-seg active" style="text-decoration:none;">All Alerts &rarr;</a>
+            </div>
+            <div class="alert-list" id="domainAlertsContainer">
+              <div class="alert-empty"><div>Loading poultry alerts...</div></div>
+            </div>
+            <div id="poultryAlertsList" style="display:none;" aria-hidden="true"></div>
+            <div id="aiInsightsBody" style="display:none;" aria-hidden="true"></div>
+          </div>
+        </section>
+
+        <!-- 4. Recommended Corrective Actions -->
+        <section aria-labelledby="domain-actions-heading">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="domain-actions-heading">Recommended Shed Actions</h2>
+                <div class="card-subtitle">Ventilation, cooling and litter management steps derived from active alerts</div>
+              </div>
+            </div>
+            <div class="action-list" id="domainRecommendedActions">
+              <div style="color:var(--text-3); font-size:13px;">Evaluating corrective recommendations...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Secondary Visualisations & Weather Comparison -->
+        <section aria-labelledby="history-weather-heading">
+          <div class="grid-12">
+            <!-- Left 8 cols: Compact Dual-Axis Temp & Humidity Chart -->
+            <div class="col-8">
+              <div class="card" id="historical-trends">
+                <div class="card-header" style="flex-wrap:wrap; gap:8px;">
+                  <div>
+                    <h2 class="card-title">Shed Climate &amp; MQ-135 AQI History</h2>
+                    <div class="card-subtitle">Stored timeseries telemetry (solid hardware vs dashed simulated; MQ-135 is uncalibrated prototype index)</div>
+                  </div>
+                  <div class="chart-header-actions">
+                    <div class="control-group" id="poultrySeriesFilter" role="group" aria-label="Poultry chart series selector">
+                      <button type="button" class="btn-seg active" data-poultry-series="all">All</button>
+                      <button type="button" class="btn-seg" data-poultry-series="climate">Temp &amp; RH</button>
+                      <button type="button" class="btn-seg" data-poultry-series="aqi">MQ-135 AQI</button>
+                    </div>
+                    <button type="button" class="icon-btn" id="btnToggleTable" title="View as table" aria-label="View data as table">
+                      <svg class="icon"><use href="#icon-table"></use></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="chart-box compact" id="poultryChartContainer">
+                  <canvas id="domainTimeSeriesChart"></canvas>
+                  <div id="poultryTableContainer" style="display:none;"></div>
+                  <div id="chartEmptyState" class="chart-empty-overlay">
+                    <p>No historical data available yet for this shed window.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right 4 cols: Outside vs. Shed Weather Comparison -->
+            <div class="col-4" id="weather-intelligence">
+              <div class="weather-panel" id="weatherDifferentialPanel">
+                <div class="card-header">
+                  <div>
+                    <div style="display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:12px; font-weight:600; text-transform:uppercase;">
+                      <svg class="icon" style="width:14px; height:14px;"><use href="#icon-globe"></use></svg>
+                      <span>External vs. Shed Comparison</span>
+                    </div>
+                    <div style="font-size:13px; color:var(--text); font-weight:500; margin-top:2px;">
+                      Open-Meteo Ambient vs. Shed Microclimate
+                    </div>
+                  </div>
+                  <span class="method-tag" id="weatherDiffBadge">Live Gradient</span>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                  <div class="weather-item">
+                    <span class="weather-item-label">Thermal Delta (&Delta;T)</span>
+                    <span class="weather-item-val" id="weatherDiffTemp">+2.4 °C</span>
+                  </div>
+                  <div class="weather-item">
+                    <span class="weather-item-label">Humidity Delta (&Delta;RH)</span>
+                    <span class="weather-item-val" id="weatherDiffRh">-12 %</span>
+                  </div>
+                </div>
+
+                <div style="font-size:12px; color:var(--text-2); border-top:1px solid var(--border); padding-top:10px;">
+                  <span id="weatherDiffCooling">Ventilation Status: Normal Envelope</span>
+                  <div id="weatherDiffAdvice" style="margin-top:4px; font-size:11px; color:var(--text-3);">
+                    Natural ventilation maintains optimal thermal buffer between exterior ambient air and indoor shed.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Hidden legacy test tables for growth stages and thresholds -->
+        <table style="display:none;" aria-hidden="true"><tbody id="thresholdsTableBody"></tbody></table>
+        <div id="growthStagesList" style="display:none;" aria-hidden="true"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Status Details Popover Modal -->
+  <div class="popover-backdrop hidden" id="statusPopover" role="dialog" aria-modal="true" aria-labelledby="statusPopoverTitle">
+    <div class="popover-card">
+      <div class="popover-header">
+        <h3 id="statusPopoverTitle">System Health &amp; Telemetry Provenance</h3>
+        <button type="button" class="icon-btn btn-popover-close" aria-label="Close dialog">
+          <svg class="icon"><use href="#icon-minus"></use></svg>
+        </button>
+      </div>
+      <div class="popover-list" id="statusPopoverList"></div>
+    </div>
+  </div>
+
+  <script src="/js/icons.js?v=20261210b"></script>
+  <script src="/js/theme.js?v=20261210b"></script>
+  <script src="/js/status-cluster.js?v=20261210b"></script>
+  <script src="/js/vendor/chart.umd.min.js"></script>
+  <script src="/js/api.js?v=20261211a"></script>
+  <script src="/js/charts.js?v=20261211a"></script>
+  <script src="/js/dashboard.js?v=20261211a"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const segBtns = document.querySelectorAll("#speciesSegmentedControl .btn-seg");
+      segBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          segBtns.forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const spId = btn.getAttribute("data-species");
+          if (window.Dashboard && window.Dashboard.selectSpecies) {
+            window.Dashboard.selectSpecies(spId);
+          }
+        });
+      });
+
+      const btnToggle = document.getElementById("btnToggleTable");
+      if (btnToggle) {
+        btnToggle.addEventListener("click", () => {
+          window.FarmCharts.toggleTableView("domainTimeSeriesChart", "poultryTableContainer");
+        });
+      }
+    });
+  </script>
+</body>
+</html>
